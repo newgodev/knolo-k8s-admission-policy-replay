@@ -1,0 +1,36 @@
+{
+  "canonicalQuery": "kubernetes admission pod security policy rule",
+  "crossQuestionQuery": "host namespace escape volume mount isolation",
+  "license": "Apache-2.0",
+  "allowPrivateUsed": false,
+  "editions": {
+    "edition-a": {
+      "editionId": "pss-restricted-2026",
+      "title": "Edition A -- Strict PSS Restricted 2026 (Zero Exceptions)",
+      "pack": "proof/edition-a.v5",
+      "policy": "proof/edition-a.policy.json",
+      "exportReport": "proof/edition-a.export-report.json",
+      "license": "Apache-2.0",
+      "sha256": "97f161d1ef7c2c13ed13d8108d63dff765e529e272473261558d52b591aba6c2",
+      "stateRoot": "sha256-5108708949a31bc469741e175dba9d09c8d29facd564b2c24b9e1d7653db12b8",
+      "bytes": 7693,
+      "chunks": 4,
+      "findings": [],
+      "overrides": []
+    },
+    "edition-b": {
+      "editionId": "pss-baseline-mesh-2026",
+      "title": "Edition B -- PSS Baseline + Scoped Service-Mesh Exception 2026",
+      "pack": "proof/edition-b.v5",
+      "policy": "proof/edition-b.policy.json",
+      "exportReport": "proof/edition-b.export-report.json",
+      "license": "Apache-2.0",
+      "sha256": "0a6e6ac950278b71443e4bd0e55d1249bf8cbf27ffc71b8339ad39cb61107729",
+      "stateRoot": "sha256-d79cd572dcd158096023aafbae6108a89f10a878248bcef7f1a725f62e83c630",
+      "bytes": 7756,
+      "chunks": 4,
+      "findings": [],
+      "overrides": []
+    }
+  }
+}

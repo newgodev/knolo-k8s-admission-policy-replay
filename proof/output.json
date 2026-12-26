@@ -1,0 +1,178 @@
+{
+  "pins": {
+    "canonicalQuery": "kubernetes admission pod security policy rule",
+    "crossQuestionQuery": "host namespace escape volume mount isolation",
+    "license": "Apache-2.0",
+    "allowPrivateUsed": false,
+    "editions": {
+      "edition-a": {
+        "editionId": "pss-restricted-2026",
+        "title": "Edition A -- Strict PSS Restricted 2026 (Zero Exceptions)",
+        "pack": "proof/edition-a.v5",
+        "policy": "proof/edition-a.policy.json",
+        "exportReport": "proof/edition-a.export-report.json",
+        "license": "Apache-2.0",
+        "sha256": "97f161d1ef7c2c13ed13d8108d63dff765e529e272473261558d52b591aba6c2",
+        "stateRoot": "sha256-5108708949a31bc469741e175dba9d09c8d29facd564b2c24b9e1d7653db12b8",
+        "bytes": 7693,
+        "chunks": 4,
+        "findings": [],
+        "overrides": []
+      },
+      "edition-b": {
+        "editionId": "pss-baseline-mesh-2026",
+        "title": "Edition B -- PSS Baseline + Scoped Service-Mesh Exception 2026",
+        "pack": "proof/edition-b.v5",
+        "policy": "proof/edition-b.policy.json",
+        "exportReport": "proof/edition-b.export-report.json",
+        "license": "Apache-2.0",
+        "sha256": "0a6e6ac950278b71443e4bd0e55d1249bf8cbf27ffc71b8339ad39cb61107729",
+        "stateRoot": "sha256-d79cd572dcd158096023aafbae6108a89f10a878248bcef7f1a725f62e83c630",
+        "bytes": 7756,
+        "chunks": 4,
+        "findings": [],
+        "overrides": []
+      }
+    }
+  },
+  "receipts": {
+    "edition-a": {
+      "editionKey": "edition-a",
+      "bundleFile": "proof/edition-a.receipt.json",
+      "packFile": "proof/edition-a.v5",
+      "query": "kubernetes admission pod security policy rule",
+      "limit": 6,
+      "retrievedRuleIds": [
+        "capabilities-and-images",
+        "container-hardening",
+        "exceptions-and-verdicts",
+        "host-and-volumes"
+      ],
+      "missingRuleIds": [],
+      "verify": {
+        "ok": true,
+        "version": "knolo-receipt-bundle-v1",
+        "type": "openclaw-knolo-query-v1",
+        "receiptId": "qr_73435f70a87b423b93024718",
+        "byteSha256": "97f161d1ef7c2c13ed13d8108d63dff765e529e272473261558d52b591aba6c2",
+        "stateRoot": "sha256-5108708949a31bc469741e175dba9d09c8d29facd564b2c24b9e1d7653db12b8",
+        "principal": "box:reader",
+        "redactedCaller": true,
+        "integrity": "record-and-replay",
+        "decision": "allow"
+      },
+      "cite": {
+        "version": "knolo-verified-answer-v1",
+        "bundleSha256": "sha256-abcaf6206f3b67070d7483e2c295d218210f28999503ec084db4258d8780a2d6",
+        "pack": {
+          "byteSha256": "97f161d1ef7c2c13ed13d8108d63dff765e529e272473261558d52b591aba6c2",
+          "stateRoot": "sha256-5108708949a31bc469741e175dba9d09c8d29facd564b2c24b9e1d7653db12b8"
+        }
+      }
+    },
+    "edition-b": {
+      "editionKey": "edition-b",
+      "bundleFile": "proof/edition-b.receipt.json",
+      "packFile": "proof/edition-b.v5",
+      "query": "kubernetes admission pod security policy rule",
+      "limit": 6,
+      "retrievedRuleIds": [
+        "capabilities-and-images",
+        "container-hardening",
+        "exceptions-and-verdicts",
+        "host-and-volumes"
+      ],
+      "missingRuleIds": [],
+      "verify": {
+        "ok": true,
+        "version": "knolo-receipt-bundle-v1",
+        "type": "openclaw-knolo-query-v1",
+        "receiptId": "qr_4e75622440b44ce4b1b3bb67",
+        "byteSha256": "0a6e6ac950278b71443e4bd0e55d1249bf8cbf27ffc71b8339ad39cb61107729",
+        "stateRoot": "sha256-d79cd572dcd158096023aafbae6108a89f10a878248bcef7f1a725f62e83c630",
+        "principal": "box:reader",
+        "redactedCaller": true,
+        "integrity": "record-and-replay",
+        "decision": "allow"
+      },
+      "cite": {
+        "version": "knolo-verified-answer-v1",
+        "bundleSha256": "sha256-57783e0385055b614f0b82a3e8d633de89d5c9d1c6164e7543ff07915eaecc30",
+        "pack": {
+          "byteSha256": "0a6e6ac950278b71443e4bd0e55d1249bf8cbf27ffc71b8339ad39cb61107729",
+          "stateRoot": "sha256-d79cd572dcd158096023aafbae6108a89f10a878248bcef7f1a725f62e83c630"
+        }
+      }
+    },
+    "edition-b-partial": {
+      "editionKey": "edition-b",
+      "bundleFile": "proof/edition-b-partial.receipt.json",
+      "packFile": "proof/edition-b.v5",
+      "query": "kubernetes admission pod security policy rule",
+      "limit": 2,
+      "retrievedRuleIds": [
+        "exceptions-and-verdicts",
+        "host-and-volumes"
+      ],
+      "missingRuleIds": [
+        "capabilities-and-images",
+        "container-hardening"
+      ],
+      "verify": {
+        "ok": true,
+        "version": "knolo-receipt-bundle-v1",
+        "type": "openclaw-knolo-query-v1",
+        "receiptId": "qr_f4584687e6a94974a859f3bc",
+        "byteSha256": "0a6e6ac950278b71443e4bd0e55d1249bf8cbf27ffc71b8339ad39cb61107729",
+        "stateRoot": "sha256-d79cd572dcd158096023aafbae6108a89f10a878248bcef7f1a725f62e83c630",
+        "principal": "box:reader",
+        "redactedCaller": true,
+        "integrity": "record-and-replay",
+        "decision": "allow"
+      },
+      "cite": {
+        "version": "knolo-verified-answer-v1",
+        "bundleSha256": "sha256-1e11cd9f90b6f10ec8948babbe9eb3124225982ff6d84db337b0811281fb194c",
+        "pack": {
+          "byteSha256": "0a6e6ac950278b71443e4bd0e55d1249bf8cbf27ffc71b8339ad39cb61107729",
+          "stateRoot": "sha256-d79cd572dcd158096023aafbae6108a89f10a878248bcef7f1a725f62e83c630"
+        }
+      }
+    },
+    "edition-a-host-only": {
+      "editionKey": "edition-a",
+      "bundleFile": "proof/edition-a-host-only.receipt.json",
+      "packFile": "proof/edition-a.v5",
+      "query": "host namespace escape volume mount isolation",
+      "limit": 2,
+      "retrievedRuleIds": [
+        "host-and-volumes"
+      ],
+      "missingRuleIds": [
+        "capabilities-and-images",
+        "container-hardening",
+        "exceptions-and-verdicts"
+      ],
+      "verify": {
+        "ok": true,
+        "version": "knolo-receipt-bundle-v1",
+        "type": "openclaw-knolo-query-v1",
+        "receiptId": "qr_f12ed861fa0c4a6f9c27de7c",
+        "byteSha256": "97f161d1ef7c2c13ed13d8108d63dff765e529e272473261558d52b591aba6c2",
+        "stateRoot": "sha256-5108708949a31bc469741e175dba9d09c8d29facd564b2c24b9e1d7653db12b8",
+        "principal": "box:reader",
+        "redactedCaller": true,
+        "integrity": "record-and-replay",
+        "decision": "allow"
+      },
+      "cite": {
+        "version": "knolo-verified-answer-v1",
+        "bundleSha256": "sha256-ed06c4012f310cceefe03f4814b67d67726cb16fd52491b22584b9bb991ac27b",
+        "pack": {
+          "byteSha256": "97f161d1ef7c2c13ed13d8108d63dff765e529e272473261558d52b591aba6c2",
+          "stateRoot": "sha256-5108708949a31bc469741e175dba9d09c8d29facd564b2c24b9e1d7653db12b8"
+        }
+      }
+    }
+  }
+}

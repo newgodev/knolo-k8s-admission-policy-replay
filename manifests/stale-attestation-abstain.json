@@ -1,0 +1,84 @@
+{
+  "workloadId": "prod-payments/payments-api-stale",
+  "title": "Valid 4/4 Receipt + Stale Image Attestation (> 3600s) -> ABSTAIN",
+  "description": "Identical to flagship-workload.json except the admission image-signature attestation is 3,601 seconds old (exceeding MAX_ATTESTATION_AGE_SEC=3600). Even with a cryptographically valid 4/4 Knolo receipt, the host refuses to admit and exits 1 with ABSTAIN (STALE_OR_UNVERIFIED_PREDICATE).",
+  "namespace": "prod-payments",
+  "workloadName": "payments-api",
+  "admissionEpoch": 1796083200,
+  "attestation": {
+    "verified": true,
+    "issuedAtEpoch": 1796079599,
+    "issuer": "admission-cosign-gate"
+  },
+  "podSecurityContext": {
+    "runAsNonRoot": true,
+    "runAsUser": 10001,
+    "seccompProfile": "RuntimeDefault"
+  },
+  "hostNetwork": false,
+  "hostPID": false,
+  "hostIPC": false,
+  "volumes": [
+    {
+      "name": "tmp-cache",
+      "type": "emptyDir"
+    }
+  ],
+  "initContainers": [
+    {
+      "name": "istio-mesh-init",
+      "image": "registry.internal.example/mesh/proxy-init@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "privileged": false,
+      "allowPrivilegeEscalation": false,
+      "runAsNonRoot": true,
+      "runAsUser": 1337,
+      "readOnlyRootFilesystem": false,
+      "seccompProfile": "RuntimeDefault",
+      "capabilities": {
+        "drop": [
+          "ALL"
+        ],
+        "add": [
+          "NET_ADMIN"
+        ]
+      }
+    }
+  ],
+  "containers": [
+    {
+      "name": "payments-api",
+      "image": "registry.internal.example/payments/api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "privileged": false,
+      "allowPrivilegeEscalation": false,
+      "runAsNonRoot": true,
+      "runAsUser": 10001,
+      "readOnlyRootFilesystem": true,
+      "seccompProfile": "RuntimeDefault",
+      "capabilities": {
+        "drop": [
+          "ALL"
+        ],
+        "add": [
+          "NET_BIND_SERVICE"
+        ]
+      }
+    }
+  ],
+  "ephemeralContainers": [],
+  "exceptions": [
+    {
+      "id": "EXC-MESH-2026-07",
+      "namespace": "prod-payments",
+      "workloadName": "payments-api",
+      "containerName": "istio-mesh-init",
+      "containerRole": "init",
+      "controls": [
+        "INIT_NET_ADMIN_MESH",
+        "INIT_READ_ONLY_ROOT_FS"
+      ],
+      "signed": true,
+      "expiresAtEpoch": 1797292800,
+      "approver": "platform-sec-arb"
+    }
+  ]
+}

@@ -1,0 +1,88 @@
+{
+  "workloadId": "prod-payments/payments-api",
+  "title": "Flagship Dual-Edition Divergence: Hardened App + Service-Mesh InitContainer (NET_ADMIN)",
+  "description": "Main app container payments-api satisfies every PSS Restricted control, while initContainer istio-mesh-init adds NET_ADMIN with readOnlyRootFilesystem=false under signed unexpired exception EXC-MESH-2026-07. Edition A returns DENY_CAPABILITY; Edition B returns ADMIT_WITH_EXCEPTION.",
+  "namespace": "prod-payments",
+  "workloadName": "payments-api",
+  "admissionEpoch": 1796083200,
+  "attestation": {
+    "verified": true,
+    "issuedAtEpoch": 1796082900,
+    "issuer": "admission-cosign-gate"
+  },
+  "podSecurityContext": {
+    "runAsNonRoot": true,
+    "runAsUser": 10001,
+    "seccompProfile": "RuntimeDefault"
+  },
+  "hostNetwork": false,
+  "hostPID": false,
+  "hostIPC": false,
+  "volumes": [
+    {
+      "name": "tmp-cache",
+      "type": "emptyDir"
+    },
+    {
+      "name": "sa-token",
+      "type": "projected"
+    }
+  ],
+  "initContainers": [
+    {
+      "name": "istio-mesh-init",
+      "image": "registry.internal.example/mesh/proxy-init@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "privileged": false,
+      "allowPrivilegeEscalation": false,
+      "runAsNonRoot": true,
+      "runAsUser": 1337,
+      "readOnlyRootFilesystem": false,
+      "seccompProfile": "RuntimeDefault",
+      "capabilities": {
+        "drop": [
+          "ALL"
+        ],
+        "add": [
+          "NET_ADMIN"
+        ]
+      }
+    }
+  ],
+  "containers": [
+    {
+      "name": "payments-api",
+      "image": "registry.internal.example/payments/api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "privileged": false,
+      "allowPrivilegeEscalation": false,
+      "runAsNonRoot": true,
+      "runAsUser": 10001,
+      "readOnlyRootFilesystem": true,
+      "seccompProfile": "RuntimeDefault",
+      "capabilities": {
+        "drop": [
+          "ALL"
+        ],
+        "add": [
+          "NET_BIND_SERVICE"
+        ]
+      }
+    }
+  ],
+  "ephemeralContainers": [],
+  "exceptions": [
+    {
+      "id": "EXC-MESH-2026-07",
+      "namespace": "prod-payments",
+      "workloadName": "payments-api",
+      "containerName": "istio-mesh-init",
+      "containerRole": "init",
+      "controls": [
+        "INIT_NET_ADMIN_MESH",
+        "INIT_READ_ONLY_ROOT_FS"
+      ],
+      "signed": true,
+      "expiresAtEpoch": 1797292800,
+      "approver": "platform-sec-arb"
+    }
+  ]
+}

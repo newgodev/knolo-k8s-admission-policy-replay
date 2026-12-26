@@ -1,0 +1,45 @@
+{
+  "workloadId": "prod-search/indexer",
+  "title": "Mutable :latest Image Tag & Untrusted Registry Blocked",
+  "description": "All container securityContext controls pass, yet image uses mutable :latest tag from docker.io outside ALLOWED_REGISTRIES. Both editions return DENY_IMAGE_POLICY.",
+  "namespace": "prod-search",
+  "workloadName": "indexer",
+  "admissionEpoch": 1796083200,
+  "attestation": {
+    "verified": true,
+    "issuedAtEpoch": 1796083140,
+    "issuer": "admission-cosign-gate"
+  },
+  "podSecurityContext": {
+    "runAsNonRoot": true,
+    "runAsUser": 10001,
+    "seccompProfile": "RuntimeDefault"
+  },
+  "hostNetwork": false,
+  "hostPID": false,
+  "hostIPC": false,
+  "volumes": [
+    {
+      "name": "tmp",
+      "type": "emptyDir"
+    }
+  ],
+  "initContainers": [],
+  "containers": [
+    {
+      "name": "indexer",
+      "image": "docker.io/library/alpine:latest",
+      "privileged": false,
+      "allowPrivilegeEscalation": false,
+      "readOnlyRootFilesystem": true,
+      "capabilities": {
+        "drop": [
+          "ALL"
+        ],
+        "add": []
+      }
+    }
+  ],
+  "ephemeralContainers": [],
+  "exceptions": []
+}

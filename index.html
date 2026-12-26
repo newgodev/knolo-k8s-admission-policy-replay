@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline';">
+<title>Knolo Kubernetes Admission &amp; Pod Security Policy Replay — Offline Forensic Viewer</title>
+<style>
+:root {
+  --bg: #070b13; --bg-elev: #0e1524; --bg-card: #121c2f; --bg-inset: #0a101d;
+  --border: #1e2c44; --border-hi: #2d4060; --text: #e6edf7; --text-dim: #94a6c2;
+  --cyan: #38bdf8; --cyan-soft: rgba(56, 189, 248, 0.14);
+  --emerald: #10b981; --emerald-soft: rgba(16, 185, 129, 0.15);
+  --amber: #f59e0b; --amber-soft: rgba(245, 158, 11, 0.15);
+  --rose: #f43f5e; --rose-soft: rgba(244, 63, 94, 0.15);
+  --violet: #a78bfa;
+  --sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, "Cascadia Code", "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+  --radius: 12px; --radius-sm: 8px;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0;
+  background: radial-gradient(1200px 600px at 15% -10%, rgba(56, 189, 248, 0.08), transparent 60%),
+              radial-gradient(900px 500px at 85% -10%, rgba(167, 139, 250, 0.07), transparent 55%),
+              var(--bg);
+  color: var(--text); font-family: var(--sans); font-size: 14px; line-height: 1.5;
+}
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.wrap { max-width: 1320px; margin: 0 auto; padding: 20px 20px 48px; }
+.hero { background: linear-gradient(180deg, rgba(18, 28, 47, 0.96), rgba(14, 21, 36, 0.96)); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px 24px; margin-bottom: 16px; }
+.eyebrow { font-family: var(--mono); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--cyan); margin-bottom: 6px; }
+h1 { margin: 0; font-size: 23px; font-weight: 700; letter-spacing: -0.02em; color: #f8fafc; }
+.hero-sub { margin: 8px 0 0; color: var(--text-dim); max-width: 920px; font-size: 13.5px; }
+.disclaimer { margin-top: 12px; padding: 10px 14px; border-radius: var(--radius-sm); border: 1px solid rgba(245, 158, 11, 0.35); background: var(--amber-soft); color: #fde68a; font-size: 13px; }
+.scenario-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 9px; margin-bottom: 16px; }
+.scenario-btn { text-align: left; cursor: pointer; padding: 10px 11px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg-card); color: var(--text); }
+.scenario-btn:hover { border-color: var(--cyan); }
+.scenario-btn.active { border-color: var(--cyan); background: rgba(56, 189, 248, 0.12); box-shadow: 0 0 0 1px var(--cyan); }
+.scenario-btn.trap { border-color: rgba(244, 63, 94, 0.35); }
+.scenario-btn.trap.active { border-color: var(--rose); background: var(--rose-soft); box-shadow: 0 0 0 1px var(--rose); }
+.sc-kicker { font-family: var(--mono); font-size: 10px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.05em; }
+.sc-title { font-weight: 600; font-size: 12.5px; margin-top: 3px; }
+.gates { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.gate-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 11px 13px; }
+.gate-card.pass { border-color: rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.08); }
+.gate-card.fail { border-color: rgba(244, 63, 94, 0.5); background: rgba(244, 63, 94, 0.1); }
+.gate-card.warn { border-color: rgba(245, 158, 11, 0.5); background: rgba(245, 158, 11, 0.09); }
+.gate-label { font-family: var(--mono); font-size: 11px; color: var(--text-dim); text-transform: uppercase; }
+.gate-status { font-family: var(--mono); font-size: 13px; font-weight: 700; margin-top: 3px; }
+.gate-detail { font-size: 12px; color: var(--text-dim); margin-top: 3px; word-break: break-word; }
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.tab-btn { cursor: pointer; border: 1px solid var(--border-hi); background: var(--bg-card); color: var(--text-dim); padding: 8px 14px; border-radius: var(--radius-sm); font-weight: 600; font-size: 13px; }
+.tab-btn.active { border-color: var(--cyan); color: #f8fafc; background: var(--cyan-soft); }
+.panel { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; }
+.panel.hidden { display: none; }
+.split { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; }
+@media (max-width: 960px) { .split { grid-template-columns: 1fr; } }
+.card { background: var(--bg-inset); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 14px; }
+.card h3 { margin: 0 0 10px; font-size: 14px; color: #f8fafc; }
+.badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-family: var(--mono); font-size: 12px; font-weight: 700; }
+.badge.ok { background: var(--emerald-soft); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.45); }
+.badge.exc { background: var(--cyan-soft); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.45); }
+.badge.deny { background: var(--rose-soft); color: #fda4af; border: 1px solid rgba(244, 63, 94, 0.45); }
+.badge.abstain { background: var(--amber-soft); color: #fde68a; border: 1px solid rgba(245, 158, 11, 0.45); }
+.controls-row { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; margin-bottom: 12px; }
+select { background: var(--bg-elev); color: var(--text); border: 1px solid var(--border-hi); border-radius: 6px; padding: 6px 10px; font-size: 13px; }
+.ctrl-chip { display: inline-flex; align-items: center; gap: 6px; background: var(--bg-elev); border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; font-size: 12px; }
+pre { margin: 0; padding: 12px; border-radius: var(--radius-sm); background: #05080f; border: 1px solid var(--border); overflow: auto; max-height: 380px; font-family: var(--mono); font-size: 12px; line-height: 1.45; color: #cbd5e1; }
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+th { color: var(--text-dim); font-family: var(--mono); font-size: 11px; text-transform: uppercase; }
+.kv { display: grid; grid-template-columns: 165px 1fr; gap: 6px 12px; font-size: 12.5px; }
+.kv-k { color: var(--text-dim); font-family: var(--mono); }
+.kv-v { font-family: var(--mono); word-break: break-all; }
+.svg-wrap { background: #05080f; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px; overflow: auto; }
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.stat-box { background: var(--bg-inset); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px; }
+.stat-num { font-family: var(--mono); font-size: 22px; font-weight: 700; color: var(--cyan); }
+.stat-lbl { font-size: 12px; color: var(--text-dim); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div class="eyebrow">Knolo V5 Offline Forensic Workbench · Apache-2.0 · Zero External Requests</div>
+    <h1>Kubernetes Admission &amp; Pod Security Policy Replay</h1>
+    <p class="hero-sub">
+      Can a multi-container Kubernetes workload pass production cluster admission without privilege escalation or an active admission exception?
+      This zero-dependency offline viewer live-mounts and cryptographically verifies embedded Knolo V5 images (Superblock, KSEG, COMMIT, OBJECT, EVENT)
+      and redacted receipts directly in the browser, proving opposite dual-edition verdicts and fail-closed <code>ABSTAIN</code> on partial retrieval or stale attestations.
+    </p>
+    <div class="disclaimer">
+      <strong>Receipt-vs-Proof Boundary:</strong> A receipt is an integrity check; it does not mean a claim is proven.
+      Both partial retrieval (<code>limit: 2</code>) and stale/unverified runtime attestations (<code>&gt; 3600s</code>) pass <code>knolo receipt verify</code> (<code>ok: true</code>) yet fail closed here with <code>ABSTAIN</code> (exit code <code>1</code>).
+    </div>
+  </header>
+
+  <section id="scenario-bar" class="scenario-grid" aria-label="Forensic Scenarios"></section>
+  <section id="gate-strip" class="gates" aria-label="Verification Pipeline"></section>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab-btn active" data-tab="gate" role="tab">1. Admission Gate &amp; Pod Topology</button>
+    <button class="tab-btn" data-tab="v5" role="tab">2. Binary V5 Inspector</button>
+    <button class="tab-btn" data-tab="receipt" role="tab">3. Receipt &amp; CLI Verify/Cite</button>
+    <button class="tab-btn" data-tab="oracle" role="tab">4. 57,024-State Formal Oracle</button>
+  </nav>
+
+  <section id="tab-gate" class="panel">
+    <div class="controls-row">
+      <label class="ctrl-chip">Workload Manifest:
+        <select id="manifest-select"></select>
+      </label>
+      <label class="ctrl-chip">Init Cap:
+        <select id="sb-init-cap">
+          <option value="fixture">Fixture Default</option>
+          <option value="NONE">None</option>
+          <option value="NET_ADMIN">NET_ADMIN</option>
+          <option value="SYS_ADMIN">SYS_ADMIN</option>
+        </select>
+      </label>
+      <label class="ctrl-chip"><input type="checkbox" id="sb-host-net"> hostNetwork</label>
+      <label class="ctrl-chip"><input type="checkbox" id="sb-expire-exc"> Expire Exceptions</label>
+      <label class="ctrl-chip"><input type="checkbox" id="sb-stale-att"> Stale Attestation (3601s)</label>
+      <button class="tab-btn" id="sb-reset" type="button">Reset Sandbox</button>
+    </div>
+    <div class="split">
+      <div class="card">
+        <h3>Pod Security Context &amp; Container Topology (Pure Inline SVG)</h3>
+        <div id="pod-svg" class="svg-wrap"></div>
+      </div>
+      <div class="card">
+        <h3>Live Admission Verdict &amp; Solver-vs-Oracle Proof</h3>
+        <div id="verdict-box"></div>
+        <div id="findings-box" style="margin-top:12px;"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-v5" class="panel hidden">
+    <div class="split">
+      <div class="card">
+        <h3>Live Binary V5 Superblock, KSEG &amp; Commit Verification</h3>
+        <div id="v5-meta"></div>
+        <h3 style="margin-top:14px;">KSEG Segments</h3>
+        <div id="v5-segments"></div>
+      </div>
+      <div class="card">
+        <h3>Mounted Normative Rule Chunks (Live from .v5 OBJECT Segment)</h3>
+        <div id="v5-chunks"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-receipt" class="panel hidden">
+    <div class="split">
+      <div class="card">
+        <h3>CLI <code>knolo receipt verify</code> Output</h3>
+        <pre id="cli-verify-pre"></pre>
+        <h3 style="margin-top:14px;">CLI <code>knolo receipt cite</code> Output</h3>
+        <pre id="cli-cite-pre"></pre>
+      </div>
+      <div class="card">
+        <h3>Redacted Receipt Bundle JSON (<code>--redact</code>)</h3>
+        <pre id="raw-receipt-pre"></pre>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-oracle" class="panel hidden">
+    <div id="oracle-summary" class="stat-grid"></div>
+    <div class="card">
+      <h3>Exhaustive Combinatorial Verification Suites (Production Solver vs Independent Formal Oracle)</h3>
+      <div id="oracle-table"></div>
+    </div>
+  </section>
+</div>
+
+<script id="knolo-proof-bundle" type="application/json">{"meta":{"canonicalQuery":"kubernetes admission pod security policy rule","crossQuestionQuery":"host namespace escape volume mount isolation","dependencies":{"@knolo/box":"0.1.4","@knolo/cli":"6.2.13","@knolo/core":"6.2.7","@knolo/mcp":"0.2.6"}},"pins":{"canonicalQuery":"kubernetes admission pod security policy rule","crossQuestionQuery":"host namespace escape volume mount isolation","license":"Apache-2.0","allowPrivateUsed":false,"editions":{"edition-a":{"editionId":"pss-restricted-2026","title":"Edition A -- Strict PSS Restricted 2026 (Zero Exceptions)","pack":"proof/edition-a.v5","policy":"proof/edition-a.policy.json","exportReport":"proof/edition-a.export-report.json","license":"Apache-2.0","sha256":"97f161d1ef7c2c13ed13d8108d63dff765e529e272473261558d52b591aba6c2","stateRoot":"sha256-5108708949a31bc469741e175dba9d09c8d29facd564b2c24b9e1d7653db12b8","bytes":7693,"chunks":4,"findings":[],"overrides":[]},"edition-b":{"editionId":"pss-baseline-mesh-2026","title":"Edition B -- PSS Baseline + Scoped Service-Mesh Exception 2026","pack":"proof/edition-b.v5","policy":"proof/edition-b.policy.json","exportReport":"proof/edition-b.export-report.json","license":"Apache-2.0","sha256":"0a6e6ac950278b71443e4bd0e55d1249bf8cbf27ffc71b8339ad39cb61107729","stateRoot":"sha256-d79cd572dcd158096023aafbae6108a89f10a878248bcef7f1a725f62e83c630","bytes":7756,"chunks":4,"findings":[],"overrides":[]}}},"packs":{"edition-a":{"key":"edition-a","editionId":"pss-restricted-2026","title":"Edition A -- Strict PSS Restricted 2026 (Zero Exceptions)","packFile":"proof/edition-a.v5","sha256":"97f161d1ef7c2c13ed13d8108d63dff765e529e272473261558d52b591aba6c2","stateRoot":"sha256-5108708949a31bc469741e175dba9d09c8d29facd564b2c24b9e1d7653db12b8","bytes":7693,"chunks":4,"base64":"S05MT1Y1AAAFAAAAgAAAAEtOTE9TQjEAAQAAAAAAAACeGgAAAAAAAG8DAAAAAAAAT52otpLH9KqWSVF626W/yPtfbzhqnZhaE/2ONGGx8/9RCHCJSaMbxGl0Hhddup0JyNKfrNVkssJLnh12U9sSuC2E3czUxpW6K/SSkVwJCZSNAL2pPBte4x4Neg+71KlaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABLU0VHAQEAAL4QAAAAAAAAFJvfp8+FxwDJaw385Sd089tE9VNmY4Qb7wtTuzmuz6OEpGVieXRlc1kDp3NvdXJjZTogZWRpdGlvbi1hLzAxLWhvc3QtYW5kLXZvbHVtZXMubWQKbG9jYXRvcjogbGluZXMgMS0xNQoKIyBFZGl0aW9uIEEg4oCUIEhvc3QgTmFtZXNwYWNlICYgVm9sdW1lIElzb2xhdGlvbiAocHNzLXJlc3RyaWN0ZWQtMjAyNikKCkt1YmVybmV0ZXMgYWRtaXNzaW9uIHBvZCBzZWN1cml0eSBwb2xpY3kgcnVsZSBlbmZvcmNpbmcgaG9zdCBuYW1lc3BhY2UgZXNjYXBlIHZvbHVtZSBtb3VudCBpc29sYXRpb24uCkV2ZXJ5IGt1YmVybmV0ZXMgYWRtaXNzaW9uIHBvZCBzZWN1cml0eSBwb2xpY3kgcnVsZSBldmFsdWF0aW9uIGZvcmJpZHMgaG9zdE5ldHdvcmssIGhvc3RQSUQsIGhvc3RJUEMsIGFuZCBob3N0UGF0aCBtb3VudHMgYWNyb3NzIHByb2R1Y3Rpb24gbmFtZXNwYWNlcy4KClJVTEVfSUQ6IGhvc3QtYW5kLXZvbHVtZXMKRURJVElPTl9JRDogcHNzLXJlc3RyaWN0ZWQtMjAyNgpGT1JCSURfSE9TVF9ORVRXT1JLOiB0cnVlCkZPUkJJRF9IT1NUX1BJRDogdHJ1ZQpGT1JCSURfSE9TVF9JUEM6IHRydWUKRk9SQklEX0hPU1RfUEFUSDogdHJ1ZQpBTExPV0VEX1ZPTFVNRV9UWVBFUzogY29uZmlnTWFwLGNzaSxkb3dud2FyZEFQSSxlbXB0eURpcixlcGhlbWVyYWwscGVyc2lzdGVudFZvbHVtZUNsYWltLHByb2plY3RlZCxzZWNyZXQKCkhvc3QgbmFtZXNwYWNlIHNoYXJpbmcgYW5kIGhvc3RQYXRoIG1vdW50cyBhcmUgc3RyaWN0bHkgbm9uLWV4ZW1wdGFibGUgdW5kZXIgZXZlcnkgZWRpdGlvbi4gSW5zcGVjdGluZyBvbmx5IGhvc3QgbmFtZXNwYWNlIGVzY2FwZSB2b2x1bWUgbW91bnQgaXNvbGF0aW9uIGlzIG5ldmVyIHN1ZmZpY2llbnQgdG8gYWRtaXQgYSB3b3JrbG9hZCB3aXRob3V0IGFsc28gdmVyaWZ5aW5nIGNvbnRhaW5lciBoYXJkZW5pbmcsIGNhcGFiaWxpdHkgYWxnZWJyYSwgYW5kIGFkbWlzc2lvbiBleGNlcHRpb24gcnVsZXMuYmlkeEdzaGEyNTYtMDIwMWVkMmJkMTQzMTgwN2I3MDkwMTg4MTFmYWRkNDllMWRlOWQ2NGZmN2Q2MmNhZTVhODY4OGE4ZGMxYjgwYWRraW5kZWNodW5rZG1ldGGjZ2xvY2F0b3JqbGluZXMgMS0xNWRwYXRoeCBlZGl0aW9uLWEvMDEtaG9zdC1hbmQtdm9sdW1lcy5tZGVzY29wZWVmaWxlc6RlYnl0ZXNZAxZzb3VyY2U6IGVkaXRpb24tYS8wMy1jYXBhYmlsaXRpZXMtYW5kLWltYWdlcy5tZApsb2NhdG9yOiBsaW5lcyAxLTE0CgojIEVkaXRpb24gQSDigJQgTGludXggQ2FwYWJpbGl0aWVzICYgSW1hZ2UgRGlnZXN0IFBpbm5pbmcgKHBzcy1yZXN0cmljdGVkLTIwMjYpCgpLdWJlcm5ldGVzIGFkbWlzc2lvbiBwb2Qgc2VjdXJpdHkgcG9saWN5IHJ1bGUgZ292ZXJuaW5nIExpbnV4IGNhcGFiaWxpdHkgZHJvcHMvYWRkaXRpb25zLCBjb250YWluZXIgaW1hZ2UgZGlnZXN0IHBpbm5pbmcsIGFuZCByZWdpc3RyeSBhbGxvd2xpc3RzLgoKUlVMRV9JRDogY2FwYWJpbGl0aWVzLWFuZC1pbWFnZXMKRURJVElPTl9JRDogcHNzLXJlc3RyaWN0ZWQtMjAyNgpSRVFVSVJFX0RST1BfQUxMOiB0cnVlCkFMTE9XRURfQUREX0NBUFM6IE5FVF9CSU5EX1NFUlZJQ0UKRk9SQklEREVOX0NBUFM6IEFMTCxTWVNfQURNSU4sU1lTX1BUUkFDRSxTWVNfTU9EVUxFLERBQ19PVkVSUklERSxORVRfUkFXLE5FVF9BRE1JTgpSRVFVSVJFX0lNQUdFX0RJR0VTVDogdHJ1ZQpBTExPV0VEX1JFR0lTVFJJRVM6IHJlZ2lzdHJ5LmludGVybmFsLmV4YW1wbGUsZ2NyLmlvL2Rpc3Ryb2xlc3MKCkFsbCBjb250YWluZXJzLCBpbml0Q29udGFpbmVycywgYW5kIGVwaGVtZXJhbENvbnRhaW5lcnMgbXVzdCBkcm9wIEFMTCBMaW51eCBjYXBhYmlsaXRpZXMsIGFkZCBhdCBtb3N0IE5FVF9CSU5EX1NFUlZJQ0UsIGFuZCByZWZlcmVuY2UgZGlnZXN0LXBpbm5lZCAoQHNoYTI1NjouLi4pIGltYWdlcyBmcm9tIGFwcHJvdmVkIHJlZ2lzdHJpZXMuYmlkeEdzaGEyNTYtMDllOTRhNmJlOTBjZTc0M2VjODU5MjM1OTRjOWE0YzYyMzFmMjFmYzhmMmY1NjZjNjgxODM3ZTU0OTdkOWQ2OGRraW5kZWNodW5rZG1ldGGjZ2xvY2F0b3JqbGluZXMgMS0xNGRwYXRoeCdlZGl0aW9uLWEvMDMtY2FwYWJpbGl0aWVzLWFuZC1pbWFnZXMubWRlc2NvcGVlZmlsZXOkZWJ5dGVzWQNQc291cmNlOiBlZGl0aW9uLWEvMDItY29udGFpbmVyLWhhcmRlbmluZy5tZApsb2NhdG9yOiBsaW5lcyAxLTE3CgojIEVkaXRpb24gQSDigJQgQ29udGFpbmVyICYgSW5pdENvbnRhaW5lciBIYXJkZW5pbmcgKHBzcy1yZXN0cmljdGVkLTIwMjYpCgpLdWJlcm5ldGVzIGFkbWlzc2lvbiBwb2Qgc2VjdXJpdHkgcG9saWN5IHJ1bGUgZm9yIHBvZC10by1jb250YWluZXIgc2VjdXJpdHlDb250ZXh0IGluaGVyaXRhbmNlIGFjcm9zcyBjb250YWluZXJzLCBpbml0Q29udGFpbmVycywgYW5kIGVwaGVtZXJhbENvbnRhaW5lcnMuCgpSVUxFX0lEOiBjb250YWluZXItaGFyZGVuaW5nCkVESVRJT05fSUQ6IHBzcy1yZXN0cmljdGVkLTIwMjYKRVZBTFVBVEVfSU5JVF9DT05UQUlORVJTOiB0cnVlCkVWQUxVQVRFX0VQSEVNRVJBTF9DT05UQUlORVJTOiB0cnVlCkZPUkJJRF9QUklWSUxFR0VEOiB0cnVlClJFUVVJUkVfQUxMT1dfUFJJVl9FU0NBTEFUSU9OX0ZBTFNFOiB0cnVlClJFUVVJUkVfUlVOX0FTX05PTl9ST09UOiB0cnVlCkZPUkJJRF9VSURfWkVSTzogdHJ1ZQpSRVFVSVJFX1JFQURfT05MWV9ST09UX0ZTOiB0cnVlCkFMTE9XRURfU0VDQ09NUF9UWVBFUzogUnVudGltZURlZmF1bHQsTG9jYWxob3N0CgpDb250YWluZXItbGV2ZWwgc2VjdXJpdHlDb250ZXh0IGZpZWxkcyBvdmVycmlkZSBwb2QgZGVmYXVsdHM7IG9taXR0ZWQgYWxsb3dQcml2aWxlZ2VFc2NhbGF0aW9uIGRlZmF1bHRzIHRvIHRydWUgYW5kIGZhaWxzIGNsb3NlZC4gUHJpdmlsZWdlZCBleGVjdXRpb24sIHByaXZpbGVnZSBlc2NhbGF0aW9uLCBVSUQgMCwgYW5kIFVuY29uZmluZWQgc2VjY29tcCBhcmUgbmV2ZXIgZXhlbXB0YWJsZS5iaWR4R3NoYTI1Ni0xNmE0ZGU2NjdlMDk3NDQyMWVkNzE1NDVmYjc0NjNlN2FhMzMxM2Q1MzIzNWEwYTFlNDM4ZjRmZWUxY2I0MGFhZGtpbmRlY2h1bmtkbWV0YaNnbG9jYXRvcmpsaW5lcyAxLTE3ZHBhdGh4I2VkaXRpb24tYS8wMi1jb250YWluZXItaGFyZGVuaW5nLm1kZXNjb3BlZWZpbGVzpGVieXRlc1kD63NvdXJjZTogZWRpdGlvbi1hLzA0LWV4Y2VwdGlvbnMtYW5kLXZlcmRpY3RzLm1kCmxvY2F0b3I6IGxpbmVzIDEtMTUKCiMgRWRpdGlvbiBBIOKAlCBaZXJvIEV4Y2VwdGlvbnMsIEF0dGVzdGF0aW9uIEZyZXNobmVzcyAmIFZlcmRpY3QgUHJlY2VkZW5jZSAocHNzLXJlc3RyaWN0ZWQtMjAyNikKCkt1YmVybmV0ZXMgYWRtaXNzaW9uIHBvZCBzZWN1cml0eSBwb2xpY3kgcnVsZSBmb3IgYWRtaXNzaW9uIGV4Y2VwdGlvbnMsIGF0dGVzdGF0aW9uIGZyZXNobmVzcyBwcmVkaWNhdGVzLCBhbmQgZmFpbC1jbG9zZWQgdmVyZGljdHMuCkV2ZXJ5IGt1YmVybmV0ZXMgYWRtaXNzaW9uIHBvZCBzZWN1cml0eSBwb2xpY3kgcnVsZSBob3N0IG11c3QgYWJzdGFpbiB3aGVuIHJlcXVpcmVkIHJ1bGVzIGFyZSBhYnNlbnQgb3IgcnVudGltZSBhdHRlc3RhdGlvbiBwcmVkaWNhdGVzIGFyZSBzdGFsZSBvciB1bnZlcmlmaWVkLgoKUlVMRV9JRDogZXhjZXB0aW9ucy1hbmQtdmVyZGljdHMKRURJVElPTl9JRDogcHNzLXJlc3RyaWN0ZWQtMjAyNgpBTExPV19BRE1JU1NJT05fRVhDRVBUSU9OUzogZmFsc2UKRVhFTVBUQUJMRV9DT05UUk9MUzogTk9ORQpSRVFVSVJFX1VORVhQSVJFRF9FWENFUFRJT046IHRydWUKTUFYX0FUVEVTVEFUSU9OX0FHRV9TRUM6IDM2MDAKVkVSRElDVF9TRVQ6IEFETUlULEFETUlUX1dJVEhfRVhDRVBUSU9OLERFTllfSE9TVF9FU0NBUEUsREVOWV9QUklWSUxFR0VfRVNDQUxBVElPTixERU5ZX0NBUEFCSUxJVFksREVOWV9JTUFHRV9QT0xJQ1ksREVOWV9IQVJERU5JTkcsQUJTVEFJTgoKUHJlY2VkZW5jZTogREVOWV9IT1NUX0VTQ0FQRSA+IERFTllfUFJJVklMRUdFX0VTQ0FMQVRJT04gPiBERU5ZX0NBUEFCSUxJVFkgPiBERU5ZX0lNQUdFX1BPTElDWSA+IERFTllfSEFSREVOSU5HID4gQURNSVRfV0lUSF9FWENFUFRJT04gPiBBRE1JVC4gQSByZWNlaXB0IGlzIGFuIGludGVncml0eSBjaGVjazsgaXQgZG9lcyBub3QgbWVhbiBhIGNsYWltIGlzIHByb3Zlbi5iaWR4R3NoYTI1Ni0zMTg1NDQ5ODA2MDkwYjNiMGQ0MTFiZjA1ZDM4MmQwZTc1ZmNlOTAyM2U3MzljMDg3MThiNWNhYWZlZmZjZGUwZGtpbmRlY2h1bmtkbWV0YaNnbG9jYXRvcmpsaW5lcyAxLTE1ZHBhdGh4J2VkaXRpb24tYS8wNC1leGNlcHRpb25zLWFuZC12ZXJkaWN0cy5tZGVzY29wZWVmaWxlc0tTRUcCAQAAcAgAAAAAAABSdi6xrjuzLc4xnb3HIrixE0DfQ2jg/qv6ZWIu2nzm+4SqZWFjdG9yaWtub2xvLWJveGxhY3RvckNvdW50ZXIEYmlkeEdzaGEyNTYtNThmMDFkYmU5MTY4MjExYmNlZGJmOTQwMzU2YzczYjQ2ZTRlZDVhZjZlMjJiZGNmYjBmYWVlZjZhYTA1MmViMWRraW5kbGRvY3VtZW50LnB1dGdwYXJlbnRzgXhHc2hhMjU2LTYzNDkyMmE4NWMxYmEyNzY3Y2FlMmU2MTA2NWRkNjZmNDU1OWU2MTMzNGIwZmI4OThhZWM3MzQ4MGM5NTM5MTBncGF5bG9hZHhHc2hhMjU2LTMxODU0NDk4MDYwOTBiM2IwZDQxMWJmMDVkMzgyZDBlNzVmY2U5MDIzZTczOWMwODcxOGI1Y2FhZmVmZmNkZTBqcHJvdmVuYW5jZaFob2JqZWN0SWR4R3NoYTI1Ni0zMTg1NDQ5ODA2MDkwYjNiMGQ0MTFiZjA1ZDM4MmQwZTc1ZmNlOTAyM2U3MzljMDg3MThiNWNhYWZlZmZjZGUwZnRhcmdldHhHc2hhMjU2LTMxODU0NDk4MDYwOTBiM2IwZDQxMWJmMDVkMzgyZDBlNzVmY2U5MDIzZTczOWMwODcxOGI1Y2FhZmVmZmNkZTBtdHJhbnNhY3Rpb25JZHhHc2hhMjU2LTYzNDkyMmE4NWMxYmEyNzY3Y2FlMmU2MTA2NWRkNjZmNDU1OWU2MTMzNGIwZmI4OThhZWM3MzQ4MGM5NTM5MTBndmVyc2lvbgGqZWFjdG9yaWtub2xvLWJveGxhY3RvckNvdW50ZXICYmlkeEdzaGEyNTYtOGQxMDEwZTA0Y2ZiYzhhOWJmZjRlYTBjMTczYTMyZDM0ODc1N2NiNmY5OTUyZWNhNTNlODQ0ZjE3OThiNzQ3NGRraW5kbGRvY3VtZW50LnB1dGdwYXJlbnRzgXhHc2hhMjU2LTYzNDkyMmE4NWMxYmEyNzY3Y2FlMmU2MTA2NWRkNjZmNDU1OWU2MTMzNGIwZmI4OThhZWM3MzQ4MGM5NTM5MTBncGF5bG9hZHhHc2hhMjU2LTA5ZTk0YTZiZTkwY2U3NDNlYzg1OTIzNTk0YzlhNGM2MjMxZjIxZmM4ZjJmNTY2YzY4MTgzN2U1NDk3ZDlkNjhqcHJvdmVuYW5jZaFob2JqZWN0SWR4R3NoYTI1Ni0wOWU5NGE2YmU5MGNlNzQzZWM4NTkyMzU5NGM5YTRjNjIzMWYyMWZjOGYyZjU2NmM2ODE4MzdlNTQ5N2Q5ZDY4ZnRhcmdldHhHc2hhMjU2LTA5ZTk0YTZiZTkwY2U3NDNlYzg1OTIzNTk0YzlhNGM2MjMxZjIxZmM4ZjJmNTY2YzY4MTgzN2U1NDk3ZDlkNjhtdHJhbnNhY3Rpb25JZHhHc2hhMjU2LTYzNDkyMmE4NWMxYmEyNzY3Y2FlMmU2MTA2NWRkNjZmNDU1OWU2MTMzNGIwZmI4OThhZWM3MzQ4MGM5NTM5MTBndmVyc2lvbgGqZWFjdG9yaWtub2xvLWJveGxhY3RvckNvdW50ZXIBYmlkeEdzaGEyNTYtYjhkYTZiNzlmZTE1OTdhNmI5MTk2YjgyODc0ZGFhMWQ1ZWVlOTMwNzgyMGU2ZTcyMjJiYTlkNDY2ODcyNzAwMWRraW5kbGRvY3VtZW50LnB1dGdwYXJlbnRzgGdwYXlsb2FkeEdzaGEyNTYtMDIwMWVkMmJkMTQzMTgwN2I3MDkwMTg4MTFmYWRkNDllMWRlOWQ2NGZmN2Q2MmNhZTVhODY4OGE4ZGMxYjgwYWpwcm92ZW5hbmNloWhvYmplY3RJZHhHc2hhMjU2LTAyMDFlZDJiZDE0MzE4MDdiNzA5MDE4ODExZmFkZDQ5ZTFkZTlkNjRmZjdkNjJjYWU1YTg2ODhhOGRjMWI4MGFmdGFyZ2V0eEdzaGEyNTYtMDIwMWVkMmJkMTQzMTgwN2I3MDkwMTg4MTFmYWRkNDllMWRlOWQ2NGZmN2Q2MmNhZTVhODY4OGE4ZGMxYjgwYW10cmFuc2FjdGlvbklkeEdzaGEyNTYtNjM0OTIyYTg1YzFiYTI3NjdjYWUyZTYxMDY1ZGQ2NmY0NTU5ZTYxMzM0YjBmYjg5OGFlYzczNDgwYzk1MzkxMGd2ZXJzaW9uAaplYWN0b3Jpa25vbG8tYm94bGFjdG9yQ291bnRlcgNiaWR4R3NoYTI1Ni1lNDg1ODJkOGEzYWI1N2Q4YmM2N2MxMjlmNzQ4ZWUwYzg2ZDA0NDdlNjgyYzA4NzVmNDBkMWEzNDI4NzhmM2RkZGtpbmRsZG9jdW1lbnQucHV0Z3BhcmVudHOBeEdzaGEyNTYtNjM0OTIyYTg1YzFiYTI3NjdjYWUyZTYxMDY1ZGQ2NmY0NTU5ZTYxMzM0YjBmYjg5OGFlYzczNDgwYzk1MzkxMGdwYXlsb2FkeEdzaGEyNTYtMTZhNGRlNjY3ZTA5NzQ0MjFlZDcxNTQ1ZmI3NDYzZTdhYTMzMTNkNTMyMzVhMGExZTQzOGY0ZmVlMWNiNDBhYWpwcm92ZW5hbmNloWhvYmplY3RJZHhHc2hhMjU2LTE2YTRkZTY2N2UwOTc0NDIxZWQ3MTU0NWZiNzQ2M2U3YWEzMzEzZDUzMjM1YTBhMWU0MzhmNGZlZTFjYjQwYWFmdGFyZ2V0eEdzaGEyNTYtMTZhNGRlNjY3ZTA5NzQ0MjFlZDcxNTQ1ZmI3NDYzZTdhYTMzMTNkNTMyMzVhMGExZTQzOGY0ZmVlMWNiNDBhYW10cmFuc2FjdGlvbklkeEdzaGEyNTYtNjM0OTIyYTg1YzFiYTI3NjdjYWUyZTYxMDY1ZGQ2NmY0NTU5ZTYxMzM0YjBmYjg5OGFlYzczNDgwYzk1MzkxMGd2ZXJzaW9uAUtTRUcDAQAAPwMAAAAAAACbwCFBkezKEJn7cqZ7r8rehGHYIvIpZUuaLDG18Sf09K1lYWN0b3Jpa25vbG8tYm94aWV2ZW50Um9vdHhHc2hhMjU2LTg3NjBkYWI0ZjE4NTBjZjMyZGY1ZWZjYTYwM2QwNTM0ODhiYjIzYjYwMTVjYmM4ZDQwODMyNTg0MjhiMTlkZDZyZXZlbnRTZWdtZW50RGlnZXN0eEdzaGEyNTYtNTI3NjJlYjFhZTNiYjMyZGNlMzE5ZGJkYzcyMmI4YjExMzQwZGY0MzY4ZTBmZWFiZmE2NTYyMmVkYTdjZTZmYmpvYmplY3RSb290eEdzaGEyNTYtMTE3ZDMxZDFlMTgxZGU5NTE0NjlmMTA5MTUxYzY3NTUwYzhmZmFhNTIxZWJiMmMzNDEzZDllMTFjZDI2Mzk1MHNvYmplY3RTZWdtZW50RGlnZXN0eEdzaGEyNTYtMTQ5YmRmYTdjZjg1YzcwMGM5NmIwZGZjZTUyNzc0ZjNkYjQ0ZjU1MzY2NjM4NDFiZWYwYjUzYmIzOWFlY2ZhM2dwYXJlbnRzgGpwb2xpY3lSb290eEdzaGEyNTYtZjhhMjJhNWYxY2MzNzAwYWYxNTA1NjM0M2JhODM3MmM4MDkyN2ZlNWM2MThiZDY5YTlmZmViNDY2MDhkZjMzNm9ydW50aW1lQ29udHJhY3R4R3NoYTI1Ni0yMWMxNGNiZjkxMzliN2NiMzE4NmU5MDgxNjY4NjY4YTdkYWI3NjJmNDkwYTExYzRhODZiZWQ1YzBlYWQyY2E4anNjaGVtYVJvb3R4R3NoYTI1Ni1iYWJhZjY0YzFjMGU2NzM0MTE1MDRiOWQwMTVmNjJlNzIzYjkwNTgwMzViN2Q1ZTU2NzhiYmIzMDE2M2E1ZTg2aHNlcXVlbmNlAW90cmFuc2FjdGlvblJvb3R4R3NoYTI1Ni1hYmI5ZGMyZmI3N2NjMDc1MGEwYmJjYTJiNDZmZDkwNDRjNzBiMmQwYWYzMjgxNGFhMTZkNjJjY2I0M2MwZDRmZ3ZlcnNpb24BZXZpZXdzoWdsZXhpY2FseEdzaGEyNTYtYmNkYTk0YzgzY2M2ZTcxODNhZjQ4MTc3YmI1YmRlOTY4MzAwZjAxOGVkMzk3ZDVkZGM1ZDUxMjNjNGY1OGY1NA=="},"edition-b":{"key":"edition-b","editionId":"pss-baseline-mesh-2026","title":"Edition B -- PSS Baseline + Scoped Service-Mesh Exception 2026","packFile":"proof/edition-b.v5","sha256":"0a6e6ac950278b71443e4bd0e55d1249bf8cbf27ffc71b8339ad39cb61107729","stateRoot":"sha256-d79cd572dcd158096023aafbae6108a89f10a878248bcef7f1a725f62e83c630","bytes":7756,"chunks":4,"base64":"S05MT1Y1AAAFAAAAgAAAAEtOTE9TQjEAAQAAAAAAAADdGgAAAAAAAG8DAAAAAAAAbtIP/VvKgQBkgyuv1TY8y47nzJ4W6FLbY5cKal8fuqbXnNVy3NFYCWAjqvuuYQionxCoeCSLzvfxpyX2LoPGMNGBGZ86LY9V7iK1oQhGDpMsCf+T/WL+gXtXNTfsuGcjAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABLU0VHAQEAAP0QAAAAAAAAYd35r9T/2647g3mxOU1U93nze9rl+HnpGd1BJyBtGPSEpGVieXRlc1kDTXNvdXJjZTogZWRpdGlvbi1iLzAzLWNhcGFiaWxpdGllcy1hbmQtaW1hZ2VzLm1kCmxvY2F0b3I6IGxpbmVzIDEtMTQKCiMgRWRpdGlvbiBCIOKAlCBMaW51eCBDYXBhYmlsaXRpZXMgJiBJbWFnZSBEaWdlc3QgUGlubmluZyAocHNzLWJhc2VsaW5lLW1lc2gtMjAyNikKCkt1YmVybmV0ZXMgYWRtaXNzaW9uIHBvZCBzZWN1cml0eSBwb2xpY3kgcnVsZSBnb3Zlcm5pbmcgTGludXggY2FwYWJpbGl0eSBkcm9wcy9hZGRpdGlvbnMsIGNvbnRhaW5lciBpbWFnZSBkaWdlc3QgcGlubmluZywgYW5kIHJlZ2lzdHJ5IGFsbG93bGlzdHMuCgpSVUxFX0lEOiBjYXBhYmlsaXRpZXMtYW5kLWltYWdlcwpFRElUSU9OX0lEOiBwc3MtYmFzZWxpbmUtbWVzaC0yMDI2ClJFUVVJUkVfRFJPUF9BTEw6IHRydWUKQUxMT1dFRF9BRERfQ0FQUzogTkVUX0JJTkRfU0VSVklDRQpGT1JCSURERU5fQ0FQUzogQUxMLFNZU19BRE1JTixTWVNfUFRSQUNFLFNZU19NT0RVTEUsREFDX09WRVJSSURFLE5FVF9SQVcsTkVUX0FETUlOClJFUVVJUkVfSU1BR0VfRElHRVNUOiB0cnVlCkFMTE9XRURfUkVHSVNUUklFUzogcmVnaXN0cnkuaW50ZXJuYWwuZXhhbXBsZSxnY3IuaW8vZGlzdHJvbGVzcwoKQXBwIGNvbnRhaW5lcnMgYW5kIGVwaGVtZXJhbENvbnRhaW5lcnMgbWF5IGFkZCBhdCBtb3N0IE5FVF9CSU5EX1NFUlZJQ0UuIFNlcnZpY2UtbWVzaCBpbml0Q29udGFpbmVycyByZXF1aXJpbmcgTkVUX0FETUlOIG11c3QgaG9sZCBhIHZhbGlkLCBzaWduZWQsIHVuZXhwaXJlZCBleGNlcHRpb24gc2NvcGVkIHRvIGV4YWN0IG5hbWVzcGFjZSwgd29ya2xvYWROYW1lLCBhbmQgY29udGFpbmVyTmFtZSB1bmRlciBFZGl0aW9uIEIuYmlkeEdzaGEyNTYtNGM5YjhjYzdkOWExZmQwNGZkMTQxODAyZmUyYzRhZGE5NDA5ZGZjYmQ2OGQ4ZWRmNmIxZjU5MjAzYzIyMDk4NWRraW5kZWNodW5rZG1ldGGjZ2xvY2F0b3JqbGluZXMgMS0xNGRwYXRoeCdlZGl0aW9uLWIvMDMtY2FwYWJpbGl0aWVzLWFuZC1pbWFnZXMubWRlc2NvcGVlZmlsZXOkZWJ5dGVzWQNHc291cmNlOiBlZGl0aW9uLWIvMDEtaG9zdC1hbmQtdm9sdW1lcy5tZApsb2NhdG9yOiBsaW5lcyAxLTE1CgojIEVkaXRpb24gQiDigJQgSG9zdCBOYW1lc3BhY2UgJiBWb2x1bWUgSXNvbGF0aW9uIChwc3MtYmFzZWxpbmUtbWVzaC0yMDI2KQoKS3ViZXJuZXRlcyBhZG1pc3Npb24gcG9kIHNlY3VyaXR5IHBvbGljeSBydWxlIGVuZm9yY2luZyBob3N0IG5hbWVzcGFjZSBlc2NhcGUgdm9sdW1lIG1vdW50IGlzb2xhdGlvbi4KRXZlcnkga3ViZXJuZXRlcyBhZG1pc3Npb24gcG9kIHNlY3VyaXR5IHBvbGljeSBydWxlIGV2YWx1YXRpb24gZm9yYmlkcyBob3N0TmV0d29yaywgaG9zdFBJRCwgaG9zdElQQywgYW5kIGhvc3RQYXRoIG1vdW50cyBhY3Jvc3MgcHJvZHVjdGlvbiBuYW1lc3BhY2VzLgoKUlVMRV9JRDogaG9zdC1hbmQtdm9sdW1lcwpFRElUSU9OX0lEOiBwc3MtYmFzZWxpbmUtbWVzaC0yMDI2CkZPUkJJRF9IT1NUX05FVFdPUks6IHRydWUKRk9SQklEX0hPU1RfUElEOiB0cnVlCkZPUkJJRF9IT1NUX0lQQzogdHJ1ZQpGT1JCSURfSE9TVF9QQVRIOiB0cnVlCkFMTE9XRURfVk9MVU1FX1RZUEVTOiBjb25maWdNYXAsY3NpLGRvd253YXJkQVBJLGVtcHR5RGlyLGVwaGVtZXJhbCxwZXJzaXN0ZW50Vm9sdW1lQ2xhaW0scHJvamVjdGVkLHNlY3JldAoKSG9zdCBuYW1lc3BhY2Ugc2hhcmluZyBhbmQgaG9zdFBhdGggbW91bnRzIHJlbWFpbiBzdHJpY3RseSBub24tZXhlbXB0YWJsZSB1bmRlciBFZGl0aW9uIEIuIEFsbCBmb3VyIG5vcm1hdGl2ZSBydWxlcyBtdXN0IGJlIHJldHJpZXZlZCBhbmQgdmVyaWZpZWQgYmVmb3JlIGVtaXR0aW5nIGFueSBhZG1pc3Npb24gdmVyZGljdC5iaWR4R3NoYTI1Ni03YmJjMmUzYWQzMmU3Y2ZiZjZkNGU1NWRjMDczNDZiN2FkNGI5YjFhMjQ5MDE4NjdiMDk2MmE5OWZkYTNiN2FjZGtpbmRlY2h1bmtkbWV0YaNnbG9jYXRvcmpsaW5lcyAxLTE1ZHBhdGh4IGVkaXRpb24tYi8wMS1ob3N0LWFuZC12b2x1bWVzLm1kZXNjb3BlZWZpbGVzpGVieXRlc1kDZHNvdXJjZTogZWRpdGlvbi1iLzAyLWNvbnRhaW5lci1oYXJkZW5pbmcubWQKbG9jYXRvcjogbGluZXMgMS0xNwoKIyBFZGl0aW9uIEIg4oCUIENvbnRhaW5lciAmIEluaXRDb250YWluZXIgSGFyZGVuaW5nIChwc3MtYmFzZWxpbmUtbWVzaC0yMDI2KQoKS3ViZXJuZXRlcyBhZG1pc3Npb24gcG9kIHNlY3VyaXR5IHBvbGljeSBydWxlIGZvciBwb2QtdG8tY29udGFpbmVyIHNlY3VyaXR5Q29udGV4dCBpbmhlcml0YW5jZSBhY3Jvc3MgY29udGFpbmVycywgaW5pdENvbnRhaW5lcnMsIGFuZCBlcGhlbWVyYWxDb250YWluZXJzLgoKUlVMRV9JRDogY29udGFpbmVyLWhhcmRlbmluZwpFRElUSU9OX0lEOiBwc3MtYmFzZWxpbmUtbWVzaC0yMDI2CkVWQUxVQVRFX0lOSVRfQ09OVEFJTkVSUzogdHJ1ZQpFVkFMVUFURV9FUEhFTUVSQUxfQ09OVEFJTkVSUzogdHJ1ZQpGT1JCSURfUFJJVklMRUdFRDogdHJ1ZQpSRVFVSVJFX0FMTE9XX1BSSVZfRVNDQUxBVElPTl9GQUxTRTogdHJ1ZQpSRVFVSVJFX1JVTl9BU19OT05fUk9PVDogdHJ1ZQpGT1JCSURfVUlEX1pFUk86IHRydWUKUkVRVUlSRV9SRUFEX09OTFlfUk9PVF9GUzogdHJ1ZQpBTExPV0VEX1NFQ0NPTVBfVFlQRVM6IFJ1bnRpbWVEZWZhdWx0LExvY2FsaG9zdAoKQ29udGFpbmVyLWxldmVsIHNlY3VyaXR5Q29udGV4dCBmaWVsZHMgb3ZlcnJpZGUgcG9kIGRlZmF1bHRzOyBvbWl0dGVkIGFsbG93UHJpdmlsZWdlRXNjYWxhdGlvbiBkZWZhdWx0cyB0byB0cnVlIGFuZCBmYWlscyBjbG9zZWQuIE9ubHkgaW5pdENvbnRhaW5lciByZWFkT25seVJvb3RGaWxlc3lzdGVtIG1heSBiZSBjb3ZlcmVkIGJ5IGEgc2NvcGVkIGV4Y2VwdGlvbiB1bmRlciBleGNlcHRpb25zLWFuZC12ZXJkaWN0cy5iaWR4R3NoYTI1Ni1kNDNmMzVlZmMzMzJhMDQwZjU5NjQzYmY0MzYzMDJhOTdkOGZiODU4NjlkZWM5ZDRmZDg4OGFmOTcxMTczYTY3ZGtpbmRlY2h1bmtkbWV0YaNnbG9jYXRvcmpsaW5lcyAxLTE3ZHBhdGh4I2VkaXRpb24tYi8wMi1jb250YWluZXItaGFyZGVuaW5nLm1kZXNjb3BlZWZpbGVzpGVieXRlc1kEP3NvdXJjZTogZWRpdGlvbi1iLzA0LWV4Y2VwdGlvbnMtYW5kLXZlcmRpY3RzLm1kCmxvY2F0b3I6IGxpbmVzIDEtMTUKCiMgRWRpdGlvbiBCIOKAlCBTY29wZWQgU2VydmljZS1NZXNoIEV4Y2VwdGlvbnMgJiBWZXJkaWN0IFByZWNlZGVuY2UgKHBzcy1iYXNlbGluZS1tZXNoLTIwMjYpCgpLdWJlcm5ldGVzIGFkbWlzc2lvbiBwb2Qgc2VjdXJpdHkgcG9saWN5IHJ1bGUgcGVybWl0dGluZyB0aWdodGx5IHNjb3BlZCBpbml0Q29udGFpbmVyIHNlcnZpY2UtbWVzaCBleGNlcHRpb25zIHdoaWxlIGVuZm9yY2luZyBzdHJpY3QgYXR0ZXN0YXRpb24gZnJlc2huZXNzIGFuZCBmYWlsLWNsb3NlZCB2ZXJkaWN0cy4KRXZlcnkga3ViZXJuZXRlcyBhZG1pc3Npb24gcG9kIHNlY3VyaXR5IHBvbGljeSBydWxlIGhvc3QgbXVzdCBhYnN0YWluIHdoZW4gcmVxdWlyZWQgcnVsZXMgYXJlIGFic2VudCBvciBydW50aW1lIGF0dGVzdGF0aW9uIHByZWRpY2F0ZXMgYXJlIHN0YWxlIG9yIHVudmVyaWZpZWQuCgpSVUxFX0lEOiBleGNlcHRpb25zLWFuZC12ZXJkaWN0cwpFRElUSU9OX0lEOiBwc3MtYmFzZWxpbmUtbWVzaC0yMDI2CkFMTE9XX0FETUlTU0lPTl9FWENFUFRJT05TOiB0cnVlCkVYRU1QVEFCTEVfQ09OVFJPTFM6IElOSVRfTkVUX0FETUlOX01FU0gsSU5JVF9SRUFEX09OTFlfUk9PVF9GUwpSRVFVSVJFX1VORVhQSVJFRF9FWENFUFRJT046IHRydWUKTUFYX0FUVEVTVEFUSU9OX0FHRV9TRUM6IDM2MDAKVkVSRElDVF9TRVQ6IEFETUlULEFETUlUX1dJVEhfRVhDRVBUSU9OLERFTllfSE9TVF9FU0NBUEUsREVOWV9QUklWSUxFR0VfRVNDQUxBVElPTixERU5ZX0NBUEFCSUxJVFksREVOWV9JTUFHRV9QT0xJQ1ksREVOWV9IQVJERU5JTkcsQUJTVEFJTgoKUHJlY2VkZW5jZTogREVOWV9IT1NUX0VTQ0FQRSA+IERFTllfUFJJVklMRUdFX0VTQ0FMQVRJT04gPiBERU5ZX0NBUEFCSUxJVFkgPiBERU5ZX0lNQUdFX1BPTElDWSA+IERFTllfSEFSREVOSU5HID4gQURNSVRfV0lUSF9FWENFUFRJT04gPiBBRE1JVC4gQSByZWNlaXB0IGlzIGFuIGludGVncml0eSBjaGVjazsgaXQgZG9lcyBub3QgbWVhbiBhIGNsYWltIGlzIHByb3Zlbi5iaWR4R3NoYTI1Ni1mZGNiMzZmYjVjZGI2Y2I1MWFkMjU1YWIzZWY4Y2Q3MjE4ZDIyNzEwNTJkMmUzZjUzZTQ0NmFiNjQwMTU5Mjk3ZGtpbmRlY2h1bmtkbWV0YaNnbG9jYXRvcmpsaW5lcyAxLTE1ZHBhdGh4J2VkaXRpb24tYi8wNC1leGNlcHRpb25zLWFuZC12ZXJkaWN0cy5tZGVzY29wZWVmaWxlc0tTRUcCAQAAcAgAAAAAAAC1hIM4wMeiPydbivro7wBEiLM9ugJ7OUhWLAHRuJlDf4SqZWFjdG9yaWtub2xvLWJveGxhY3RvckNvdW50ZXIBYmlkeEdzaGEyNTYtMzJmZGZkMDI2N2NmNzRkZGYwMWY5OTEzMzRmZDI2ZjE3ZjlmZWJjNmI0NmJlMjZkZTYxNzUxNDg5MGU3ODEwNmRraW5kbGRvY3VtZW50LnB1dGdwYXJlbnRzgGdwYXlsb2FkeEdzaGEyNTYtNGM5YjhjYzdkOWExZmQwNGZkMTQxODAyZmUyYzRhZGE5NDA5ZGZjYmQ2OGQ4ZWRmNmIxZjU5MjAzYzIyMDk4NWpwcm92ZW5hbmNloWhvYmplY3RJZHhHc2hhMjU2LTRjOWI4Y2M3ZDlhMWZkMDRmZDE0MTgwMmZlMmM0YWRhOTQwOWRmY2JkNjhkOGVkZjZiMWY1OTIwM2MyMjA5ODVmdGFyZ2V0eEdzaGEyNTYtNGM5YjhjYzdkOWExZmQwNGZkMTQxODAyZmUyYzRhZGE5NDA5ZGZjYmQ2OGQ4ZWRmNmIxZjU5MjAzYzIyMDk4NW10cmFuc2FjdGlvbklkeEdzaGEyNTYtZThmZGM3M2Q5NmNiOTIwZjc5YmUyY2IzMGQzMzM1N2VmYjZjNTE0MmM5ZmRmM2YxNzUzZTcyMjk0NjBhZjlhYWd2ZXJzaW9uAaplYWN0b3Jpa25vbG8tYm94bGFjdG9yQ291bnRlcgRiaWR4R3NoYTI1Ni01NTdmNGY3ZTE1M2FlYjJmY2RlNzlmMmVkZGFiMGQ3ODYxM2I4MjIzZWQwMzc5M2YzODVmMGNmOTNjZjNmY2RkZGtpbmRsZG9jdW1lbnQucHV0Z3BhcmVudHOBeEdzaGEyNTYtZThmZGM3M2Q5NmNiOTIwZjc5YmUyY2IzMGQzMzM1N2VmYjZjNTE0MmM5ZmRmM2YxNzUzZTcyMjk0NjBhZjlhYWdwYXlsb2FkeEdzaGEyNTYtZmRjYjM2ZmI1Y2RiNmNiNTFhZDI1NWFiM2VmOGNkNzIxOGQyMjcxMDUyZDJlM2Y1M2U0NDZhYjY0MDE1OTI5N2pwcm92ZW5hbmNloWhvYmplY3RJZHhHc2hhMjU2LWZkY2IzNmZiNWNkYjZjYjUxYWQyNTVhYjNlZjhjZDcyMThkMjI3MTA1MmQyZTNmNTNlNDQ2YWI2NDAxNTkyOTdmdGFyZ2V0eEdzaGEyNTYtZmRjYjM2ZmI1Y2RiNmNiNTFhZDI1NWFiM2VmOGNkNzIxOGQyMjcxMDUyZDJlM2Y1M2U0NDZhYjY0MDE1OTI5N210cmFuc2FjdGlvbklkeEdzaGEyNTYtZThmZGM3M2Q5NmNiOTIwZjc5YmUyY2IzMGQzMzM1N2VmYjZjNTE0MmM5ZmRmM2YxNzUzZTcyMjk0NjBhZjlhYWd2ZXJzaW9uAaplYWN0b3Jpa25vbG8tYm94bGFjdG9yQ291bnRlcgJiaWR4R3NoYTI1Ni01NjkwZmNkM2Q3Mjg2YmQ2ZGZlYTI0NmUyODcyNmQxN2FlYWE3ZGQ5MmVmMGEwZThlMzkyY2NhYzM5ZTU3ZTU5ZGtpbmRsZG9jdW1lbnQucHV0Z3BhcmVudHOBeEdzaGEyNTYtZThmZGM3M2Q5NmNiOTIwZjc5YmUyY2IzMGQzMzM1N2VmYjZjNTE0MmM5ZmRmM2YxNzUzZTcyMjk0NjBhZjlhYWdwYXlsb2FkeEdzaGEyNTYtN2JiYzJlM2FkMzJlN2NmYmY2ZDRlNTVkYzA3MzQ2YjdhZDRiOWIxYTI0OTAxODY3YjA5NjJhOTlmZGEzYjdhY2pwcm92ZW5hbmNloWhvYmplY3RJZHhHc2hhMjU2LTdiYmMyZTNhZDMyZTdjZmJmNmQ0ZTU1ZGMwNzM0NmI3YWQ0YjliMWEyNDkwMTg2N2IwOTYyYTk5ZmRhM2I3YWNmdGFyZ2V0eEdzaGEyNTYtN2JiYzJlM2FkMzJlN2NmYmY2ZDRlNTVkYzA3MzQ2YjdhZDRiOWIxYTI0OTAxODY3YjA5NjJhOTlmZGEzYjdhY210cmFuc2FjdGlvbklkeEdzaGEyNTYtZThmZGM3M2Q5NmNiOTIwZjc5YmUyY2IzMGQzMzM1N2VmYjZjNTE0MmM5ZmRmM2YxNzUzZTcyMjk0NjBhZjlhYWd2ZXJzaW9uAaplYWN0b3Jpa25vbG8tYm94bGFjdG9yQ291bnRlcgNiaWR4R3NoYTI1Ni1lZTQzNWM1OGQyMjFhZDBjZWQ2ZGIyNmQwMjFiM2JjMTg2ZDYyMDU1MWE3NGZiZjcxMzkzMTY3YzMxZDczNDVkZGtpbmRsZG9jdW1lbnQucHV0Z3BhcmVudHOBeEdzaGEyNTYtZThmZGM3M2Q5NmNiOTIwZjc5YmUyY2IzMGQzMzM1N2VmYjZjNTE0MmM5ZmRmM2YxNzUzZTcyMjk0NjBhZjlhYWdwYXlsb2FkeEdzaGEyNTYtZDQzZjM1ZWZjMzMyYTA0MGY1OTY0M2JmNDM2MzAyYTk3ZDhmYjg1ODY5ZGVjOWQ0ZmQ4ODhhZjk3MTE3M2E2N2pwcm92ZW5hbmNloWhvYmplY3RJZHhHc2hhMjU2LWQ0M2YzNWVmYzMzMmEwNDBmNTk2NDNiZjQzNjMwMmE5N2Q4ZmI4NTg2OWRlYzlkNGZkODg4YWY5NzExNzNhNjdmdGFyZ2V0eEdzaGEyNTYtZDQzZjM1ZWZjMzMyYTA0MGY1OTY0M2JmNDM2MzAyYTk3ZDhmYjg1ODY5ZGVjOWQ0ZmQ4ODhhZjk3MTE3M2E2N210cmFuc2FjdGlvbklkeEdzaGEyNTYtZThmZGM3M2Q5NmNiOTIwZjc5YmUyY2IzMGQzMzM1N2VmYjZjNTE0MmM5ZmRmM2YxNzUzZTcyMjk0NjBhZjlhYWd2ZXJzaW9uAUtTRUcDAQAAPwMAAAAAAAD6ythZ0gSV3gJNC6NBJrEqd5FtQnZlUPCW0uiimGjRzq1lYWN0b3Jpa25vbG8tYm94aWV2ZW50Um9vdHhHc2hhMjU2LWE0NDZjZGQzZTBjMjMxOTgzNjVkNTMyNDcyMTA1MjAxZTM3OTMwMzliMjc0Yzc5ZGZmOGQ4MDcyZWYyNjRkZjZyZXZlbnRTZWdtZW50RGlnZXN0eEdzaGEyNTYtYjU4NDgzMzhjMGM3YTIzZjI3NWI4YWZhZThlZjAwNDQ4OGIzM2RiYTAyN2IzOTQ4NTYyYzAxZDFiODk5NDM3ZmpvYmplY3RSb290eEdzaGEyNTYtODk3YmEyOTNmYmZkNWRmOTg5ODExZmViMzRlYzUyZTZmNDBhYTM1NmIwYTQ0ZmMyNDFiM2IwZWNjZWQ2ZTVmNnNvYmplY3RTZWdtZW50RGlnZXN0eEdzaGEyNTYtNjFkZGY5YWZkNGZmZGJhZTNiODM3OWIxMzk0ZDU0Zjc3OWYzN2JkYWU1Zjg3OWU5MTlkZDQxMjcyMDZkMThmNGdwYXJlbnRzgGpwb2xpY3lSb290eEdzaGEyNTYtZjhhMjJhNWYxY2MzNzAwYWYxNTA1NjM0M2JhODM3MmM4MDkyN2ZlNWM2MThiZDY5YTlmZmViNDY2MDhkZjMzNm9ydW50aW1lQ29udHJhY3R4R3NoYTI1Ni0yMWMxNGNiZjkxMzliN2NiMzE4NmU5MDgxNjY4NjY4YTdkYWI3NjJmNDkwYTExYzRhODZiZWQ1YzBlYWQyY2E4anNjaGVtYVJvb3R4R3NoYTI1Ni1iYWJhZjY0YzFjMGU2NzM0MTE1MDRiOWQwMTVmNjJlNzIzYjkwNTgwMzViN2Q1ZTU2NzhiYmIzMDE2M2E1ZTg2aHNlcXVlbmNlAW90cmFuc2FjdGlvblJvb3R4R3NoYTI1Ni00NGQ4MDQyZmQ4Mjg4NWVhZTJlMDg5MzBlZGIyNGQwZGY5YzQ5MzZkYzA1OTFkYjljZTVkNTU0ZmVhMTI5MTk2Z3ZlcnNpb24BZXZpZXdzoWdsZXhpY2FseEdzaGEyNTYtY2MwZjkxMGNjNjI2ZWU4MDliOGVhYTNjYWY2NDFhZGVhZDg0YWQwNzA0ZTA0MGUzOGM3ZjkwMDRkZWZmOWNiZQ=="}},"receipts":{"edition-a":{"editionKey":"edition-a","bundleFile":"proof/edition-a.receipt.json","query":"kubernetes admission pod security policy rule","limit":6,"retrievedRuleIds":["capabilities-and-images","container-hardening","exceptions-and-verdicts","host-and-volumes"],"missingRuleIds":[],"bundleSha256":"sha256-abcaf6206f3b67070d7483e2c295d218210f28999503ec084db4258d8780a2d6","verify":{"ok":true,"version":"knolo-receipt-bundle-v1","type":"openclaw-knolo-query-v1","receiptId":"qr_73435f70a87b423b93024718","byteSha256":"97f161d1ef7c2c13ed13d8108d63dff765e529e272473261558d52b591aba6c2","stateRoot":"sha256-5108708949a31bc469741e175dba9d09c8d29facd564b2c24b9e1d7653db12b8","principal":"box:reader","redactedCaller":true,"integrity":"record-and-replay","decision":"allow"},"cite":{"version":"knolo-verified-answer-v1","bundleSha256":"sha256-abcaf6206f3b67070d7483e2c295d218210f28999503ec084db4258d8780a2d6","pack":{"byteSha256":"97f161d1ef7c2c13ed13d8108d63dff765e529e272473261558d52b591aba6c2","stateRoot":"sha256-5108708949a31bc469741e175dba9d09c8d29facd564b2c24b9e1d7653db12b8"}},"raw":"{\n  \"version\": \"knolo-receipt-bundle-v1\",\n  \"type\": \"openclaw-knolo-query-v1\",\n  \"pack\": {\n    \"byteSha256\": \"97f161d1ef7c2c13ed13d8108d63dff765e529e272473261558d52b591aba6c2\",\n    \"stateRoot\": \"sha256-5108708949a31bc469741e175dba9d09c8d29facd564b2c24b9e1d7653db12b8\"\n  },\n  \"principal\": \"box:reader\",\n  \"policy\": {\n    \"version\": 1,\n    \"default\": \"deny\",\n    \"rules\": [\n      {\n        \"effect\": \"allow\",\n        \"action\": \"query\",\n        \"principal\": \"box:reader\",\n        \"kind\": \"chunk\"\n      },\n      {\n        \"effect\": \"allow\",\n        \"action\": \"read\",\n        \"principal\": \"box:reader\",\n        \"kind\": \"chunk\"\n      }\n    ]\n  },\n  \"redacted\": {\n    \"caller\": true\n  },\n  \"receipt\": {\n    \"version\": \"openclaw-knolo-query-v1\",\n    \"receiptId\": \"qr_73435f70a87b423b93024718\",\n    \"createdAt\": \"2026-12-26T15:53:16.963Z\",\n    \"imageId\": \"edition-a\",\n    \"byteSha256\": \"97f161d1ef7c2c13ed13d8108d63dff765e529e272473261558d52b591aba6c2\",\n    \"stateRoot\": \"sha256-5108708949a31bc469741e175dba9d09c8d29facd564b2c24b9e1d7653db12b8\",\n    \"query\": \"kubernetes admission pod security policy rule\",\n    \"match\": \"all\",\n    \"hitCount\": 4,\n    \"durationMs\": 22,\n    \"queryResult\": {\n      \"version\": 1,\n      \"stateRoot\": \"sha256-5108708949a31bc469741e175dba9d09c8d29facd564b2c24b9e1d7653db12b8\",\n      \"plan\": {\n        \"version\": 1,\n        \"source\": \"knowledge-image-v5\",\n        \"kind\": \"chunk\",\n        \"filters\": [],\n        \"search\": null,\n        \"limit\": 6,\n        \"textQuery\": {\n          \"mode\": \"all\",\n          \"terms\": [\n            {\n              \"text\": \"kubernetes\",\n              \"phrase\": false\n            },\n            {\n              \"text\": \"admission\",\n              \"phrase\": false\n            },\n            {\n              \"text\": \"pod\",\n              \"phrase\": false\n            },\n            {\n              \"text\": \"security\",\n              \"phrase\": false\n            },\n            {\n              \"text\": \"policy\",\n              \"phrase\": false\n            },\n            {\n              \"text\": \"rule\",\n              \"phrase\": false\n            }\n          ],\n          \"rank\": \"relevance\"\n        }\n      },\n      \"planRoot\": \"sha256-9c0dac07b74bd29f0fea5a42f7b848bc7d42fa094a48888afbcb4a7709eb19b4\",\n      \"hits\": [\n        {\n          \"objectId\": \"sha256-3185449806090b3b0d411bf05d382d0e75fce9023e739c08718b5caafeffcde0\",\n          \"kind\": \"chunk\"\n        },\n        {\n          \"objectId\": \"sha256-0201ed2bd1431807b709018811fadd49e1de9d64ff7d62cae5a8688a8dc1b80a\",\n          \"kind\": \"chunk\"\n        },\n        {\n          \"objectId\": \"sha256-16a4de667e0974421ed71545fb7463e7aa3313d53235a0a1e438f4fee1cb40aa\",\n          \"kind\": \"chunk\"\n        },\n        {\n          \"objectId\": \"sha256-09e94a6be90ce743ec85923594c9a4c6231f21fc8f2f566c681837e5497d9d68\",\n          \"kind\": \"chunk\"\n        }\n      ],\n      \"resultRoot\": \"sha256-f38aa2b1580bd3e1b8a30204325510a44041b266f5374b0f4865b6ab059e6fa0\"\n    },\n    \"authorization\": {\n      \"version\": 1,\n      \"stateRoot\": \"sha256-5108708949a31bc469741e175dba9d09c8d29facd564b2c24b9e1d7653db12b8\",\n      \"policyRoot\": \"sha256-f8a22a5f1cc3700af15056343ba8372c80927fe5c618bd69a9ffeb46608df336\",\n      \"planRoot\": \"sha256-9c0dac07b74bd29f0fea5a42f7b848bc7d42fa094a48888afbcb4a7709eb19b4\",\n      \"principal\": \"box:reader\",\n      \"action\": \"query\",\n      \"decision\": \"allow\",\n      \"allowedHits\": [\n        {\n          \"objectId\": \"sha256-3185449806090b3b0d411bf05d382d0e75fce9023e739c08718b5caafeffcde0\",\n          \"kind\": \"chunk\"\n        },\n        {\n          \"objectId\": \"sha256-0201ed2bd1431807b709018811fadd49e1de9d64ff7d62cae5a8688a8dc1b80a\",\n          \"kind\": \"chunk\"\n        },\n        {\n          \"objectId\": \"sha256-16a4de667e0974421ed71545fb7463e7aa3313d53235a0a1e438f4fee1cb40aa\",\n          \"kind\": \"chunk\"\n        },\n        {\n          \"objectId\": \"sha256-09e94a6be90ce743ec85923594c9a4c6231f21fc8f2f566c681837e5497d9d68\",\n          \"kind\": \"chunk\"\n        }\n      ],\n      \"deniedHits\": [],\n      \"authorizationRoot\": \"sha256-710e1bf5ab1171c850bc3c71fe31508d82f57de72c23e8a27a438350dc6a6e5a\"\n    },\n    \"returned\": [\n      {\n        \"objectId\": \"sha256-3185449806090b3b0d411bf05d382d0e75fce9023e739c08718b5caafeffcde0\",\n        \"start\": 0,\n        \"end\": 1003\n      },\n      {\n        \"objectId\": \"sha256-0201ed2bd1431807b709018811fadd49e1de9d64ff7d62cae5a8688a8dc1b80a\",\n        \"start\": 0,\n        \"end\": 935\n      },\n      {\n        \"objectId\": \"sha256-16a4de667e0974421ed71545fb7463e7aa3313d53235a0a1e438f4fee1cb40aa\",\n        \"start\": 0,\n        \"end\": 848\n      },\n      {\n        \"objectId\": \"sha256-09e94a6be90ce743ec85923594c9a4c6231f21fc8f2f566c681837e5497d9d68\",\n        \"start\": 0,\n        \"end\": 790\n      }\n    ]\n  }\n}\n"},"edition-b":{"editionKey":"edition-b","bundleFile":"proof/edition-b.receipt.json","query":"kubernetes admission pod security policy rule","limit":6,"retrievedRuleIds":["capabilities-and-images","container-hardening","exceptions-and-verdicts","host-and-volumes"],"missingRuleIds":[],"bundleSha256":"sha256-57783e0385055b614f0b82a3e8d633de89d5c9d1c6164e7543ff07915eaecc30","verify":{"ok":true,"version":"knolo-receipt-bundle-v1","type":"openclaw-knolo-query-v1","receiptId":"qr_4e75622440b44ce4b1b3bb67","byteSha256":"0a6e6ac950278b71443e4bd0e55d1249bf8cbf27ffc71b8339ad39cb61107729","stateRoot":"sha256-d79cd572dcd158096023aafbae6108a89f10a878248bcef7f1a725f62e83c630","principal":"box:reader","redactedCaller":true,"integrity":"record-and-replay","decision":"allow"},"cite":{"version":"knolo-verified-answer-v1","bundleSha256":"sha256-57783e0385055b614f0b82a3e8d633de89d5c9d1c6164e7543ff07915eaecc30","pack":{"byteSha256":"0a6e6ac950278b71443e4bd0e55d1249bf8cbf27ffc71b8339ad39cb61107729","stateRoot":"sha256-d79cd572dcd158096023aafbae6108a89f10a878248bcef7f1a725f62e83c630"}},"raw":"{\n  \"version\": \"knolo-receipt-bundle-v1\",\n  \"type\": \"openclaw-knolo-query-v1\",\n  \"pack\": {\n    \"byteSha256\": \"0a6e6ac950278b71443e4bd0e55d1249bf8cbf27ffc71b8339ad39cb61107729\",\n    \"stateRoot\": \"sha256-d79cd572dcd158096023aafbae6108a89f10a878248bcef7f1a725f62e83c630\"\n  },\n  \"principal\": \"box:reader\",\n  \"policy\": {\n    \"version\": 1,\n    \"default\": \"deny\",\n    \"rules\": [\n      {\n        \"effect\": \"allow\",\n        \"action\": \"query\",\n        \"principal\": \"box:reader\",\n        \"kind\": \"chunk\"\n      },\n      {\n        \"effect\": \"allow\",\n        \"action\": \"read\",\n        \"principal\": \"box:reader\",\n        \"kind\": \"chunk\"\n      }\n    ]\n  },\n  \"redacted\": {\n    \"caller\": true\n  },\n  \"receipt\": {\n    \"version\": \"openclaw-knolo-query-v1\",\n    \"receiptId\": \"qr_4e75622440b44ce4b1b3bb67\",\n    \"createdAt\": \"2026-12-26T15:53:17.556Z\",\n    \"imageId\": \"edition-b\",\n    \"byteSha256\": \"0a6e6ac950278b71443e4bd0e55d1249bf8cbf27ffc71b8339ad39cb61107729\",\n    \"stateRoot\": \"sha256-d79cd572dcd158096023aafbae6108a89f10a878248bcef7f1a725f62e83c630\",\n    \"query\": \"kubernetes admission pod security policy rule\",\n    \"match\": \"all\",\n    \"hitCount\": 4,\n    \"durationMs\": 20,\n    \"queryResult\": {\n      \"version\": 1,\n      \"stateRoot\": \"sha256-d79cd572dcd158096023aafbae6108a89f10a878248bcef7f1a725f62e83c630\",\n      \"plan\": {\n        \"version\": 1,\n        \"source\": \"knowledge-image-v5\",\n        \"kind\": \"chunk\",\n        \"filters\": [],\n        \"search\": null,\n        \"limit\": 6,\n        \"textQuery\": {\n          \"mode\": \"all\",\n          \"terms\": [\n            {\n              \"text\": \"kubernetes\",\n              \"phrase\": false\n            },\n            {\n              \"text\": \"admission\",\n              \"phrase\": false\n            },\n            {\n              \"text\": \"pod\",\n              \"phrase\": false\n            },\n            {\n              \"text\": \"security\",\n              \"phrase\": false\n            },\n            {\n              \"text\": \"policy\",\n              \"phrase\": false\n            },\n            {\n              \"text\": \"rule\",\n              \"phrase\": false\n            }\n          ],\n          \"rank\": \"relevance\"\n        }\n      },\n      \"planRoot\": \"sha256-9c0dac07b74bd29f0fea5a42f7b848bc7d42fa094a48888afbcb4a7709eb19b4\",\n      \"hits\": [\n        {\n          \"objectId\": \"sha256-fdcb36fb5cdb6cb51ad255ab3ef8cd7218d2271052d2e3f53e446ab640159297\",\n          \"kind\": \"chunk\"\n        },\n        {\n          \"objectId\": \"sha256-7bbc2e3ad32e7cfbf6d4e55dc07346b7ad4b9b1a24901867b0962a99fda3b7ac\",\n          \"kind\": \"chunk\"\n        },\n        {\n          \"objectId\": \"sha256-d43f35efc332a040f59643bf436302a97d8fb85869dec9d4fd888af971173a67\",\n          \"kind\": \"chunk\"\n        },\n        {\n          \"objectId\": \"sha256-4c9b8cc7d9a1fd04fd141802fe2c4ada9409dfcbd68d8edf6b1f59203c220985\",\n          \"kind\": \"chunk\"\n        }\n      ],\n      \"resultRoot\": \"sha256-efd074627d8b18ae119cde91b13e3dfc526f927762b809d371e96972206662c4\"\n    },\n    \"authorization\": {\n      \"version\": 1,\n      \"stateRoot\": \"sha256-d79cd572dcd158096023aafbae6108a89f10a878248bcef7f1a725f62e83c630\",\n      \"policyRoot\": \"sha256-f8a22a5f1cc3700af15056343ba8372c80927fe5c618bd69a9ffeb46608df336\",\n      \"planRoot\": \"sha256-9c0dac07b74bd29f0fea5a42f7b848bc7d42fa094a48888afbcb4a7709eb19b4\",\n      \"principal\": \"box:reader\",\n      \"action\": \"query\",\n      \"decision\": \"allow\",\n      \"allowedHits\": [\n        {\n          \"objectId\": \"sha256-fdcb36fb5cdb6cb51ad255ab3ef8cd7218d2271052d2e3f53e446ab640159297\",\n          \"kind\": \"chunk\"\n        },\n        {\n          \"objectId\": \"sha256-7bbc2e3ad32e7cfbf6d4e55dc07346b7ad4b9b1a24901867b0962a99fda3b7ac\",\n          \"kind\": \"chunk\"\n        },\n        {\n          \"objectId\": \"sha256-d43f35efc332a040f59643bf436302a97d8fb85869dec9d4fd888af971173a67\",\n          \"kind\": \"chunk\"\n        },\n        {\n          \"objectId\": \"sha256-4c9b8cc7d9a1fd04fd141802fe2c4ada9409dfcbd68d8edf6b1f59203c220985\",\n          \"kind\": \"chunk\"\n        }\n      ],\n      \"deniedHits\": [],\n      \"authorizationRoot\": \"sha256-ddddc3f4891eccaaf8b1f66d7bbebfb024f3738bf4254013e62b077c19a39cb0\"\n    },\n    \"returned\": [\n      {\n        \"objectId\": \"sha256-fdcb36fb5cdb6cb51ad255ab3ef8cd7218d2271052d2e3f53e446ab640159297\",\n        \"start\": 0,\n        \"end\": 1087\n      },\n      {\n        \"objectId\": \"sha256-7bbc2e3ad32e7cfbf6d4e55dc07346b7ad4b9b1a24901867b0962a99fda3b7ac\",\n        \"start\": 0,\n        \"end\": 839\n      },\n      {\n        \"objectId\": \"sha256-d43f35efc332a040f59643bf436302a97d8fb85869dec9d4fd888af971173a67\",\n        \"start\": 0,\n        \"end\": 868\n      },\n      {\n        \"objectId\": \"sha256-4c9b8cc7d9a1fd04fd141802fe2c4ada9409dfcbd68d8edf6b1f59203c220985\",\n        \"start\": 0,\n        \"end\": 845\n      }\n    ]\n  }\n}\n"},"edition-b-partial":{"editionKey":"edition-b","bundleFile":"proof/edition-b-partial.receipt.json","query":"kubernetes admission pod security policy rule","limit":2,"retrievedRuleIds":["exceptions-and-verdicts","host-and-volumes"],"missingRuleIds":["capabilities-and-images","container-hardening"],"bundleSha256":"sha256-1e11cd9f90b6f10ec8948babbe9eb3124225982ff6d84db337b0811281fb194c","verify":{"ok":true,"version":"knolo-receipt-bundle-v1","type":"openclaw-knolo-query-v1","receiptId":"qr_f4584687e6a94974a859f3bc","byteSha256":"0a6e6ac950278b71443e4bd0e55d1249bf8cbf27ffc71b8339ad39cb61107729","stateRoot":"sha256-d79cd572dcd158096023aafbae6108a89f10a878248bcef7f1a725f62e83c630","principal":"box:reader","redactedCaller":true,"integrity":"record-and-replay","decision":"allow"},"cite":{"version":"knolo-verified-answer-v1","bundleSha256":"sha256-1e11cd9f90b6f10ec8948babbe9eb3124225982ff6d84db337b0811281fb194c","pack":{"byteSha256":"0a6e6ac950278b71443e4bd0e55d1249bf8cbf27ffc71b8339ad39cb61107729","stateRoot":"sha256-d79cd572dcd158096023aafbae6108a89f10a878248bcef7f1a725f62e83c630"}},"raw":"{\n  \"version\": \"knolo-receipt-bundle-v1\",\n  \"type\": \"openclaw-knolo-query-v1\",\n  \"pack\": {\n    \"byteSha256\": \"0a6e6ac950278b71443e4bd0e55d1249bf8cbf27ffc71b8339ad39cb61107729\",\n    \"stateRoot\": \"sha256-d79cd572dcd158096023aafbae6108a89f10a878248bcef7f1a725f62e83c630\"\n  },\n  \"principal\": \"box:reader\",\n  \"policy\": {\n    \"version\": 1,\n    \"default\": \"deny\",\n    \"rules\": [\n      {\n        \"effect\": \"allow\",\n        \"action\": \"query\",\n        \"principal\": \"box:reader\",\n        \"kind\": \"chunk\"\n      },\n      {\n        \"effect\": \"allow\",\n        \"action\": \"read\",\n        \"principal\": \"box:reader\",\n        \"kind\": \"chunk\"\n      }\n    ]\n  },\n  \"redacted\": {\n    \"caller\": true\n  },\n  \"receipt\": {\n    \"version\": \"openclaw-knolo-query-v1\",\n    \"receiptId\": \"qr_f4584687e6a94974a859f3bc\",\n    \"createdAt\": \"2026-12-26T15:53:18.692Z\",\n    \"imageId\": \"edition-b\",\n    \"byteSha256\": \"0a6e6ac950278b71443e4bd0e55d1249bf8cbf27ffc71b8339ad39cb61107729\",\n    \"stateRoot\": \"sha256-d79cd572dcd158096023aafbae6108a89f10a878248bcef7f1a725f62e83c630\",\n    \"query\": \"kubernetes admission pod security policy rule\",\n    \"match\": \"all\",\n    \"hitCount\": 2,\n    \"durationMs\": 82,\n    \"queryResult\": {\n      \"version\": 1,\n      \"stateRoot\": \"sha256-d79cd572dcd158096023aafbae6108a89f10a878248bcef7f1a725f62e83c630\",\n      \"plan\": {\n        \"version\": 1,\n        \"source\": \"knowledge-image-v5\",\n        \"kind\": \"chunk\",\n        \"filters\": [],\n        \"search\": null,\n        \"limit\": 2,\n        \"textQuery\": {\n          \"mode\": \"all\",\n          \"terms\": [\n            {\n              \"text\": \"kubernetes\",\n              \"phrase\": false\n            },\n            {\n              \"text\": \"admission\",\n              \"phrase\": false\n            },\n            {\n              \"text\": \"pod\",\n              \"phrase\": false\n            },\n            {\n              \"text\": \"security\",\n              \"phrase\": false\n            },\n            {\n              \"text\": \"policy\",\n              \"phrase\": false\n            },\n            {\n              \"text\": \"rule\",\n              \"phrase\": false\n            }\n          ],\n          \"rank\": \"relevance\"\n        }\n      },\n      \"planRoot\": \"sha256-15bc0bc9f59920dd4c52320ecd492704281d0704f539a5a3e583648692ec5887\",\n      \"hits\": [\n        {\n          \"objectId\": \"sha256-fdcb36fb5cdb6cb51ad255ab3ef8cd7218d2271052d2e3f53e446ab640159297\",\n          \"kind\": \"chunk\"\n        },\n        {\n          \"objectId\": \"sha256-7bbc2e3ad32e7cfbf6d4e55dc07346b7ad4b9b1a24901867b0962a99fda3b7ac\",\n          \"kind\": \"chunk\"\n        }\n      ],\n      \"resultRoot\": \"sha256-020e84d245c845db098545e1c6353e55bdb67bb9846e137805262a9223d1322d\"\n    },\n    \"authorization\": {\n      \"version\": 1,\n      \"stateRoot\": \"sha256-d79cd572dcd158096023aafbae6108a89f10a878248bcef7f1a725f62e83c630\",\n      \"policyRoot\": \"sha256-f8a22a5f1cc3700af15056343ba8372c80927fe5c618bd69a9ffeb46608df336\",\n      \"planRoot\": \"sha256-15bc0bc9f59920dd4c52320ecd492704281d0704f539a5a3e583648692ec5887\",\n      \"principal\": \"box:reader\",\n      \"action\": \"query\",\n      \"decision\": \"allow\",\n      \"allowedHits\": [\n        {\n          \"objectId\": \"sha256-fdcb36fb5cdb6cb51ad255ab3ef8cd7218d2271052d2e3f53e446ab640159297\",\n          \"kind\": \"chunk\"\n        },\n        {\n          \"objectId\": \"sha256-7bbc2e3ad32e7cfbf6d4e55dc07346b7ad4b9b1a24901867b0962a99fda3b7ac\",\n          \"kind\": \"chunk\"\n        }\n      ],\n      \"deniedHits\": [],\n      \"authorizationRoot\": \"sha256-dbc5ebd8a535501b3f7400e6104d34a795f0ed93c6b97d3c1212225f9b5d0ccc\"\n    },\n    \"returned\": [\n      {\n        \"objectId\": \"sha256-fdcb36fb5cdb6cb51ad255ab3ef8cd7218d2271052d2e3f53e446ab640159297\",\n        \"start\": 0,\n        \"end\": 1087\n      },\n      {\n        \"objectId\": \"sha256-7bbc2e3ad32e7cfbf6d4e55dc07346b7ad4b9b1a24901867b0962a99fda3b7ac\",\n        \"start\": 0,\n        \"end\": 839\n      }\n    ]\n  }\n}\n"},"edition-a-host-only":{"editionKey":"edition-a","bundleFile":"proof/edition-a-host-only.receipt.json","query":"host namespace escape volume mount isolation","limit":2,"retrievedRuleIds":["host-and-volumes"],"missingRuleIds":["capabilities-and-images","container-hardening","exceptions-and-verdicts"],"bundleSha256":"sha256-ed06c4012f310cceefe03f4814b67d67726cb16fd52491b22584b9bb991ac27b","verify":{"ok":true,"version":"knolo-receipt-bundle-v1","type":"openclaw-knolo-query-v1","receiptId":"qr_f12ed861fa0c4a6f9c27de7c","byteSha256":"97f161d1ef7c2c13ed13d8108d63dff765e529e272473261558d52b591aba6c2","stateRoot":"sha256-5108708949a31bc469741e175dba9d09c8d29facd564b2c24b9e1d7653db12b8","principal":"box:reader","redactedCaller":true,"integrity":"record-and-replay","decision":"allow"},"cite":{"version":"knolo-verified-answer-v1","bundleSha256":"sha256-ed06c4012f310cceefe03f4814b67d67726cb16fd52491b22584b9bb991ac27b","pack":{"byteSha256":"97f161d1ef7c2c13ed13d8108d63dff765e529e272473261558d52b591aba6c2","stateRoot":"sha256-5108708949a31bc469741e175dba9d09c8d29facd564b2c24b9e1d7653db12b8"}},"raw":"{\n  \"version\": \"knolo-receipt-bundle-v1\",\n  \"type\": \"openclaw-knolo-query-v1\",\n  \"pack\": {\n    \"byteSha256\": \"97f161d1ef7c2c13ed13d8108d63dff765e529e272473261558d52b591aba6c2\",\n    \"stateRoot\": \"sha256-5108708949a31bc469741e175dba9d09c8d29facd564b2c24b9e1d7653db12b8\"\n  },\n  \"principal\": \"box:reader\",\n  \"policy\": {\n    \"version\": 1,\n    \"default\": \"deny\",\n    \"rules\": [\n      {\n        \"effect\": \"allow\",\n        \"action\": \"query\",\n        \"principal\": \"box:reader\",\n        \"kind\": \"chunk\"\n      },\n      {\n        \"effect\": \"allow\",\n        \"action\": \"read\",\n        \"principal\": \"box:reader\",\n        \"kind\": \"chunk\"\n      }\n    ]\n  },\n  \"redacted\": {\n    \"caller\": true\n  },\n  \"receipt\": {\n    \"version\": \"openclaw-knolo-query-v1\",\n    \"receiptId\": \"qr_f12ed861fa0c4a6f9c27de7c\",\n    \"createdAt\": \"2026-12-26T15:53:19.322Z\",\n    \"imageId\": \"edition-a\",\n    \"byteSha256\": \"97f161d1ef7c2c13ed13d8108d63dff765e529e272473261558d52b591aba6c2\",\n    \"stateRoot\": \"sha256-5108708949a31bc469741e175dba9d09c8d29facd564b2c24b9e1d7653db12b8\",\n    \"query\": \"host namespace escape volume mount isolation\",\n    \"match\": \"all\",\n    \"hitCount\": 1,\n    \"durationMs\": 21,\n    \"queryResult\": {\n      \"version\": 1,\n      \"stateRoot\": \"sha256-5108708949a31bc469741e175dba9d09c8d29facd564b2c24b9e1d7653db12b8\",\n      \"plan\": {\n        \"version\": 1,\n        \"source\": \"knowledge-image-v5\",\n        \"kind\": \"chunk\",\n        \"filters\": [],\n        \"search\": null,\n        \"limit\": 2,\n        \"textQuery\": {\n          \"mode\": \"all\",\n          \"terms\": [\n            {\n              \"text\": \"host\",\n              \"phrase\": false\n            },\n            {\n              \"text\": \"namespace\",\n              \"phrase\": false\n            },\n            {\n              \"text\": \"escape\",\n              \"phrase\": false\n            },\n            {\n              \"text\": \"volume\",\n              \"phrase\": false\n            },\n            {\n              \"text\": \"mount\",\n              \"phrase\": false\n            },\n            {\n              \"text\": \"isolation\",\n              \"phrase\": false\n            }\n          ],\n          \"rank\": \"relevance\"\n        }\n      },\n      \"planRoot\": \"sha256-38574f993d413668de8f59548f479440997d02171debfd7e3785bf3b1a676420\",\n      \"hits\": [\n        {\n          \"objectId\": \"sha256-0201ed2bd1431807b709018811fadd49e1de9d64ff7d62cae5a8688a8dc1b80a\",\n          \"kind\": \"chunk\"\n        }\n      ],\n      \"resultRoot\": \"sha256-62818484081110be22f8ce56c9c199ebc38f3be2805682e404733e4f729b5940\"\n    },\n    \"authorization\": {\n      \"version\": 1,\n      \"stateRoot\": \"sha256-5108708949a31bc469741e175dba9d09c8d29facd564b2c24b9e1d7653db12b8\",\n      \"policyRoot\": \"sha256-f8a22a5f1cc3700af15056343ba8372c80927fe5c618bd69a9ffeb46608df336\",\n      \"planRoot\": \"sha256-38574f993d413668de8f59548f479440997d02171debfd7e3785bf3b1a676420\",\n      \"principal\": \"box:reader\",\n      \"action\": \"query\",\n      \"decision\": \"allow\",\n      \"allowedHits\": [\n        {\n          \"objectId\": \"sha256-0201ed2bd1431807b709018811fadd49e1de9d64ff7d62cae5a8688a8dc1b80a\",\n          \"kind\": \"chunk\"\n        }\n      ],\n      \"deniedHits\": [],\n      \"authorizationRoot\": \"sha256-329226d38b0cbe1d5d015c2f96007e44028f232077b58e0250fe5a9b3c8b0848\"\n    },\n    \"returned\": [\n      {\n        \"objectId\": \"sha256-0201ed2bd1431807b709018811fadd49e1de9d64ff7d62cae5a8688a8dc1b80a\",\n        \"start\": 0,\n        \"end\": 935\n      }\n    ]\n  }\n}\n"}},"manifests":[{"file":"manifests/flagship-workload.json","workloadId":"prod-payments/payments-api","title":"Flagship Dual-Edition Divergence: Hardened App + Service-Mesh InitContainer (NET_ADMIN)","description":"Main app container payments-api satisfies every PSS Restricted control, while initContainer istio-mesh-init adds NET_ADMIN with readOnlyRootFilesystem=false under signed unexpired exception EXC-MESH-2026-07. Edition A returns DENY_CAPABILITY; Edition B returns ADMIT_WITH_EXCEPTION.","namespace":"prod-payments","workloadName":"payments-api","admissionEpoch":1796083200,"attestation":{"verified":true,"issuedAtEpoch":1796082900,"issuer":"admission-cosign-gate"},"podSecurityContext":{"runAsNonRoot":true,"runAsUser":10001,"seccompProfile":"RuntimeDefault"},"hostNetwork":false,"hostPID":false,"hostIPC":false,"volumes":[{"name":"tmp-cache","type":"emptyDir"},{"name":"sa-token","type":"projected"}],"initContainers":[{"name":"istio-mesh-init","image":"registry.internal.example/mesh/proxy-init@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","privileged":false,"allowPrivilegeEscalation":false,"runAsNonRoot":true,"runAsUser":1337,"readOnlyRootFilesystem":false,"seccompProfile":"RuntimeDefault","capabilities":{"drop":["ALL"],"add":["NET_ADMIN"]}}],"containers":[{"name":"payments-api","image":"registry.internal.example/payments/api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","privileged":false,"allowPrivilegeEscalation":false,"runAsNonRoot":true,"runAsUser":10001,"readOnlyRootFilesystem":true,"seccompProfile":"RuntimeDefault","capabilities":{"drop":["ALL"],"add":["NET_BIND_SERVICE"]}}],"ephemeralContainers":[],"exceptions":[{"id":"EXC-MESH-2026-07","namespace":"prod-payments","workloadName":"payments-api","containerName":"istio-mesh-init","containerRole":"init","controls":["INIT_NET_ADMIN_MESH","INIT_READ_ONLY_ROOT_FS"],"signed":true,"expiresAtEpoch":1797292800,"approver":"platform-sec-arb"}]},{"file":"manifests/clean-restricted.json","workloadId":"prod-ledger/balance-reader","title":"Clean PSS Restricted Workload (Zero Exceptions Required)","description":"Every initContainer and app container is non-root, readOnlyRootFilesystem=true, drop ALL, RuntimeDefault seccomp, digest-pinned from approved registry. Both Edition A and Edition B return ADMIT.","namespace":"prod-ledger","workloadName":"balance-reader","admissionEpoch":1796083200,"attestation":{"verified":true,"issuedAtEpoch":1796083080,"issuer":"admission-cosign-gate"},"podSecurityContext":{"runAsNonRoot":true,"runAsUser":20001,"seccompProfile":"RuntimeDefault"},"hostNetwork":false,"hostPID":false,"hostIPC":false,"volumes":[{"name":"cfg","type":"configMap"},{"name":"tmp","type":"emptyDir"}],"initContainers":[{"name":"config-prefetch","image":"gcr.io/distroless/static-debian12@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","privileged":false,"allowPrivilegeEscalation":false,"readOnlyRootFilesystem":true,"capabilities":{"drop":["ALL"],"add":[]}}],"containers":[{"name":"balance-reader","image":"registry.internal.example/ledger/reader@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","privileged":false,"allowPrivilegeEscalation":false,"readOnlyRootFilesystem":true,"capabilities":{"drop":["ALL"],"add":["NET_BIND_SERVICE"]}}],"ephemeralContainers":[],"exceptions":[]},{"file":"manifests/stale-attestation-abstain.json","workloadId":"prod-payments/payments-api-stale","title":"Valid 4/4 Receipt + Stale Image Attestation (\u003e 3600s) -\u003e ABSTAIN","description":"Identical to flagship-workload.json except the admission image-signature attestation is 3,601 seconds old (exceeding MAX_ATTESTATION_AGE_SEC=3600). Even with a cryptographically valid 4/4 Knolo receipt, the host refuses to admit and exits 1 with ABSTAIN (STALE_OR_UNVERIFIED_PREDICATE).","namespace":"prod-payments","workloadName":"payments-api","admissionEpoch":1796083200,"attestation":{"verified":true,"issuedAtEpoch":1796079599,"issuer":"admission-cosign-gate"},"podSecurityContext":{"runAsNonRoot":true,"runAsUser":10001,"seccompProfile":"RuntimeDefault"},"hostNetwork":false,"hostPID":false,"hostIPC":false,"volumes":[{"name":"tmp-cache","type":"emptyDir"}],"initContainers":[{"name":"istio-mesh-init","image":"registry.internal.example/mesh/proxy-init@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","privileged":false,"allowPrivilegeEscalation":false,"runAsNonRoot":true,"runAsUser":1337,"readOnlyRootFilesystem":false,"seccompProfile":"RuntimeDefault","capabilities":{"drop":["ALL"],"add":["NET_ADMIN"]}}],"containers":[{"name":"payments-api","image":"registry.internal.example/payments/api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","privileged":false,"allowPrivilegeEscalation":false,"runAsNonRoot":true,"runAsUser":10001,"readOnlyRootFilesystem":true,"seccompProfile":"RuntimeDefault","capabilities":{"drop":["ALL"],"add":["NET_BIND_SERVICE"]}}],"ephemeralContainers":[],"exceptions":[{"id":"EXC-MESH-2026-07","namespace":"prod-payments","workloadName":"payments-api","containerName":"istio-mesh-init","containerRole":"init","controls":["INIT_NET_ADMIN_MESH","INIT_READ_ONLY_ROOT_FS"],"signed":true,"expiresAtEpoch":1797292800,"approver":"platform-sec-arb"}]},{"file":"manifests/host-escape-blocked.json","workloadId":"prod-infra/node-agent","title":"Non-Exemptable Host Escape (hostPath + hostPID)","description":"Mounts hostPath /var/run/docker.sock and shares hostPID. Highest-precedence DENY_HOST_ESCAPE blocks under both Edition A and Edition B even with an active signed exception.","namespace":"prod-infra","workloadName":"node-agent","admissionEpoch":1796083200,"attestation":{"verified":true,"issuedAtEpoch":1796083140,"issuer":"admission-cosign-gate"},"podSecurityContext":{"runAsNonRoot":true,"runAsUser":10001,"seccompProfile":"RuntimeDefault"},"hostNetwork":false,"hostPID":true,"hostIPC":false,"volumes":[{"name":"dockersock","type":"hostPath","path":"/var/run/docker.sock"}],"initContainers":[],"containers":[{"name":"node-agent","image":"registry.internal.example/infra/agent@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","privileged":false,"allowPrivilegeEscalation":false,"readOnlyRootFilesystem":true,"capabilities":{"drop":["ALL"],"add":[]}}],"ephemeralContainers":[],"exceptions":[{"id":"EXC-INVALID-HOST","namespace":"prod-infra","workloadName":"node-agent","containerName":"node-agent","containerRole":"app","controls":["INIT_NET_ADMIN_MESH"],"signed":true,"expiresAtEpoch":1796169600,"approver":"platform-sec-arb"}]},{"file":"manifests/ephemeral-priv-blocked.json","workloadId":"prod-checkout/cart-svc","title":"Ephemeral Debug Container Privilege Escalation Trap","description":"Main app container is PSS Restricted compliant, yet an attached ephemeralContainer omits allowPrivilegeEscalation (defaults to true) and sets privileged=true. Both editions return DENY_PRIVILEGE_ESCALATION.","namespace":"prod-checkout","workloadName":"cart-svc","admissionEpoch":1796083200,"attestation":{"verified":true,"issuedAtEpoch":1796083140,"issuer":"admission-cosign-gate"},"podSecurityContext":{"runAsNonRoot":true,"runAsUser":10001,"seccompProfile":"RuntimeDefault"},"hostNetwork":false,"hostPID":false,"hostIPC":false,"volumes":[{"name":"tmp","type":"emptyDir"}],"initContainers":[],"containers":[{"name":"cart-svc","image":"registry.internal.example/checkout/cart@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","privileged":false,"allowPrivilegeEscalation":false,"readOnlyRootFilesystem":true,"capabilities":{"drop":["ALL"],"add":[]}}],"ephemeralContainers":[{"name":"debugger","image":"registry.internal.example/debug/toolbox@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","privileged":true,"readOnlyRootFilesystem":true,"capabilities":{"drop":["ALL"],"add":[]}}],"exceptions":[]},{"file":"manifests/unpinned-image-blocked.json","workloadId":"prod-search/indexer","title":"Mutable :latest Image Tag \u0026 Untrusted Registry Blocked","description":"All container securityContext controls pass, yet image uses mutable :latest tag from docker.io outside ALLOWED_REGISTRIES. Both editions return DENY_IMAGE_POLICY.","namespace":"prod-search","workloadName":"indexer","admissionEpoch":1796083200,"attestation":{"verified":true,"issuedAtEpoch":1796083140,"issuer":"admission-cosign-gate"},"podSecurityContext":{"runAsNonRoot":true,"runAsUser":10001,"seccompProfile":"RuntimeDefault"},"hostNetwork":false,"hostPID":false,"hostIPC":false,"volumes":[{"name":"tmp","type":"emptyDir"}],"initContainers":[],"containers":[{"name":"indexer","image":"docker.io/library/alpine:latest","privileged":false,"allowPrivilegeEscalation":false,"readOnlyRootFilesystem":true,"capabilities":{"drop":["ALL"],"add":[]}}],"ephemeralContainers":[],"exceptions":[]}],"proofSpace":{"totalStates":57024,"totalEvaluations":114048,"totalDivergentStates":220,"discrepancies":0,"suites":[{"id":"suite-a","title":"Suite A -- Pod-\u003eContainer Inheritance, Capability Algebra \u0026 Exception Scope","states":20736,"evaluations":41472,"divergentStates":104,"verdictsA":{"ADMIT":48,"ADMIT_WITH_EXCEPTION":0,"DENY_HOST_ESCAPE":0,"DENY_PRIVILEGE_ESCALATION":13824,"DENY_CAPABILITY":5760,"DENY_IMAGE_POLICY":0,"DENY_HARDENING":1104,"ABSTAIN":0},"verdictsB":{"ADMIT":48,"ADMIT_WITH_EXCEPTION":16,"DENY_HOST_ESCAPE":0,"DENY_PRIVILEGE_ESCALATION":13824,"DENY_CAPABILITY":5664,"DENY_IMAGE_POLICY":0,"DENY_HARDENING":1184,"ABSTAIN":0}},{"id":"suite-b","title":"Suite B -- Host Escape, Volumes, EphemeralContainers, Registries \u0026 Digests","states":34560,"evaluations":69120,"divergentStates":96,"verdictsA":{"ADMIT":80,"ADMIT_WITH_EXCEPTION":0,"DENY_HOST_ESCAPE":28800,"DENY_PRIVILEGE_ESCALATION":3600,"DENY_CAPABILITY":1680,"DENY_IMAGE_POLICY":240,"DENY_HARDENING":160,"ABSTAIN":0},"verdictsB":{"ADMIT":80,"ADMIT_WITH_EXCEPTION":16,"DENY_HOST_ESCAPE":28800,"DENY_PRIVILEGE_ESCALATION":3600,"DENY_CAPABILITY":1584,"DENY_IMAGE_POLICY":288,"DENY_HARDENING":192,"ABSTAIN":0}},{"id":"suite-c","title":"Suite C -- Attestation Freshness Boundaries, Expiry t-1/t/t+1 \u0026 Precedence","states":1728,"evaluations":3456,"divergentStates":20,"verdictsA":{"ADMIT":12,"ADMIT_WITH_EXCEPTION":0,"DENY_HOST_ESCAPE":288,"DENY_PRIVILEGE_ESCALATION":144,"DENY_CAPABILITY":96,"DENY_IMAGE_POLICY":24,"DENY_HARDENING":12,"ABSTAIN":1152},"verdictsB":{"ADMIT":12,"ADMIT_WITH_EXCEPTION":12,"DENY_HOST_ESCAPE":288,"DENY_PRIVILEGE_ESCALATION":144,"DENY_CAPABILITY":80,"DENY_IMAGE_POLICY":32,"DENY_HARDENING":8,"ABSTAIN":1152}}]}}</script>
+
+<script id="knolo-engine">
+(function (root) {
+  'use strict';
+
+  var REQUIRED_RULE_IDS = ['capabilities-and-images', 'container-hardening', 'exceptions-and-verdicts', 'host-and-volumes'];
+  var REQUIRED_RULE_ID_SET = new Set(REQUIRED_RULE_IDS);
+  var SHA256_DIGEST_RE = /@sha256:[0-9a-f]{64}$/;
+
+  var V5_MAGIC = 'KNLOV5\0\0', V5_VERSION = 5, V5_HEADER_SIZE = 16, V5_SUPERBLOCK_SIZE = 128;
+  var V5_SUPERBLOCK_MAGIC = 'KNLOSB1\0', V5_SEGMENT_MAGIC = 'KSEG', V5_SEGMENT_HEADER_SIZE = 48;
+  var V5_DATA_START = V5_HEADER_SIZE + V5_SUPERBLOCK_SIZE * 2;
+  var V5_MAX_SEGMENT_SIZE = 512 * 1024 * 1024, V5_MAX_SEGMENTS = 1024, V5_MAX_CBOR_DEPTH = 32;
+
+  var SHA256_K = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+  ];
+  function rotr(x, n) { return (x >>> n) | (x << (32 - n)); }
+
+  function sha256Bytes(bytes) {
+    var len = bytes.length, paddedLen = ((len + 9 + 63) >> 6) << 6, padded = new Uint8Array(paddedLen);
+    padded.set(bytes, 0); padded[len] = 0x80;
+    var bitHi = Math.floor(len / 0x20000000), bitLo = (len << 3) >>> 0;
+    padded[paddedLen - 8] = (bitHi >>> 24) & 0xff; padded[paddedLen - 7] = (bitHi >>> 16) & 0xff;
+    padded[paddedLen - 6] = (bitHi >>> 8) & 0xff; padded[paddedLen - 5] = bitHi & 0xff;
+    padded[paddedLen - 4] = (bitLo >>> 24) & 0xff; padded[paddedLen - 3] = (bitLo >>> 16) & 0xff;
+    padded[paddedLen - 2] = (bitLo >>> 8) & 0xff; padded[paddedLen - 1] = bitLo & 0xff;
+    var h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a, h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19;
+    var w = new Uint32Array(64);
+    for (var offset = 0; offset < paddedLen; offset += 64) {
+      for (var i = 0; i < 16; i++) { var j = offset + i * 4; w[i] = ((padded[j] << 24) | (padded[j + 1] << 16) | (padded[j + 2] << 8) | padded[j + 3]) >>> 0; }
+      for (var t = 16; t < 64; t++) {
+        var s0 = rotr(w[t - 15], 7) ^ rotr(w[t - 15], 18) ^ (w[t - 15] >>> 3);
+        var s1 = rotr(w[t - 2], 17) ^ rotr(w[t - 2], 19) ^ (w[t - 2] >>> 10);
+        w[t] = (w[t - 16] + s0 + w[t - 7] + s1) >>> 0;
+      }
+      var a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
+      for (var r = 0; r < 64; r++) {
+        var S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25), ch = (e & f) ^ ((~e) & g);
+        var temp1 = (h + S1 + ch + SHA256_K[r] + w[r]) >>> 0;
+        var S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22), maj = (a & b) ^ (a & c) ^ (b & c);
+        var temp2 = (S0 + maj) >>> 0;
+        h = g; g = f; f = e; e = (d + temp1) >>> 0; d = c; c = b; b = a; a = (temp1 + temp2) >>> 0;
+      }
+      h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0;
+      h4 = (h4 + e) >>> 0; h5 = (h5 + f) >>> 0; h6 = (h6 + g) >>> 0; h7 = (h7 + h) >>> 0;
+    }
+    var hs = [h0, h1, h2, h3, h4, h5, h6, h7], hex = '';
+    for (var k = 0; k < 8; k++) { var s = hs[k].toString(16); while (s.length < 8) s = '0' + s; hex += s; }
+    return hex;
+  }
+
+  function utf8ToBytes(str) { return new TextEncoder().encode(str); }
+  function utf8FromBytes(bytes) { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+  function sha256Utf8(str) { return sha256Bytes(utf8ToBytes(str)); }
+
+  var B64_LOOKUP = (function () {
+    var table = new Int16Array(128); table.fill(-1);
+    var chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+    for (var i = 0; i < chars.length; i++) table[chars.charCodeAt(i)] = i;
+    return table;
+  })();
+  function base64ToBytes(b64) {
+    var clean = b64.replace(/[^A-Za-z0-9+/=]/g, ''), pad = clean.endsWith('==') ? 2 : clean.endsWith('=') ? 1 : 0;
+    var outLen = ((clean.length * 3) >> 2) - pad, out = new Uint8Array(outLen), p = 0;
+    for (var i = 0; i < clean.length; i += 4) {
+      var n = (B64_LOOKUP[clean.charCodeAt(i)] << 18) | (B64_LOOKUP[clean.charCodeAt(i + 1)] << 12) |
+              ((clean.charCodeAt(i + 2) === 61 ? 0 : B64_LOOKUP[clean.charCodeAt(i + 2)]) << 6) |
+              (clean.charCodeAt(i + 3) === 61 ? 0 : B64_LOOKUP[clean.charCodeAt(i + 3)]);
+      if (p < outLen) out[p++] = (n >>> 16) & 0xff;
+      if (p < outLen) out[p++] = (n >>> 8) & 0xff;
+      if (p < outLen) out[p++] = n & 0xff;
+    }
+    return out;
+  }
+
+  function bytesToAscii(b, s, e) { var o = ''; for (var i = s; i < e; i++) o += String.fromCharCode(b[i]); return o; }
+  function bytesToHex(b, s, e) { var o = ''; for (var i = s; i < e; i++) o += (b[i] < 16 ? '0' : '') + b[i].toString(16); return o; }
+  function hexToBytes(h) { var o = new Uint8Array(h.length >> 1); for (var i = 0; i < o.length; i++) o[i] = Number.parseInt(h.slice(i * 2, i * 2 + 2), 16); return o; }
+  function readU16LE(b, o) { return b[o] + b[o + 1] * 256; }
+  function readU64LE(b, o) {
+    var lo = b[o] + b[o + 1] * 256 + b[o + 2] * 65536 + b[o + 3] * 16777216;
+    var hi = b[o + 4] + b[o + 5] * 256 + b[o + 6] * 65536 + b[o + 7] * 16777216;
+    return hi > 0x1fffff ? -1 : hi * 4294967296 + lo;
+  }
+  function digestDomain(domain, payload) {
+    var pfx = utf8ToBytes('knolo:' + domain + ':v1\0'), c = new Uint8Array(pfx.length + payload.length);
+    c.set(pfx, 0); c.set(payload, pfx.length); return 'sha256-' + sha256Bytes(c);
+  }
+  function compareUtf8(a, b) {
+    var aa = utf8ToBytes(a), bb = utf8ToBytes(b), m = Math.min(aa.length, bb.length);
+    for (var i = 0; i < m; i++) if (aa[i] !== bb[i]) return aa[i] - bb[i];
+    return aa.length - bb.length;
+  }
+  function bytesEqual(a, b) { if (a.length !== b.length) return false; for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; }
+  function encodeCborLength(major, n, out) {
+    if (n < 24) out.push((major << 5) | n);
+    else if (n <= 0xff) out.push((major << 5) | 24, n);
+    else if (n <= 0xffff) out.push((major << 5) | 25, (n >>> 8) & 0xff, n & 0xff);
+    else if (n <= 0xffffffff) out.push((major << 5) | 26, (n >>> 24) & 0xff, (n >>> 16) & 0xff, (n >>> 8) & 0xff, n & 0xff);
+    else { var hi = Math.floor(n / 4294967296), lo = n >>> 0; out.push((major << 5) | 27, (hi >>> 24) & 0xff, (hi >>> 16) & 0xff, (hi >>> 8) & 0xff, hi & 0xff, (lo >>> 24) & 0xff, (lo >>> 16) & 0xff, (lo >>> 8) & 0xff, lo & 0xff); }
+  }
+  function encodeCborValue(v, out, depth) {
+    if (depth > V5_MAX_CBOR_DEPTH) throw new Error('CBOR depth');
+    if (v === null) { out.push(0xf6); return; }
+    if (typeof v === 'boolean') { out.push(v ? 0xf5 : 0xf4); return; }
+    if (typeof v === 'string') { var sb = utf8ToBytes(v); encodeCborLength(3, sb.length, out); for (var i = 0; i < sb.length; i++) out.push(sb[i]); return; }
+    if (v instanceof Uint8Array) { encodeCborLength(2, v.length, out); for (var j = 0; j < v.length; j++) out.push(v[j]); return; }
+    if (typeof v === 'number') { if (v >= 0) encodeCborLength(0, v, out); else encodeCborLength(1, -1 - v, out); return; }
+    if (Array.isArray(v)) { encodeCborLength(4, v.length, out); for (var a = 0; a < v.length; a++) encodeCborValue(v[a], out, depth + 1); return; }
+    var ks = Object.keys(v).sort(compareUtf8); encodeCborLength(5, ks.length, out);
+    for (var k = 0; k < ks.length; k++) { encodeCborValue(ks[k], out, depth + 1); encodeCborValue(v[ks[k]], out, depth + 1); }
+  }
+  function canonicalCbor(v) { var o = []; encodeCborValue(v, o, 1); return new Uint8Array(o); }
+  function decodeCanonicalCbor(bytes) {
+    var pos = 0;
+    function rb() { if (pos >= bytes.length) throw new Error('Truncated'); return bytes[pos++]; }
+    function rl(ai) {
+      if (ai < 24) return ai; if (ai === 24) return rb(); if (ai === 25) return rb() * 256 + rb();
+      if (ai === 26) return rb() * 16777216 + rb() * 65536 + rb() * 256 + rb();
+      if (ai === 27) { var hi = rb() * 16777216 + rb() * 65536 + rb() * 256 + rb(), lo = rb() * 16777216 + rb() * 65536 + rb() * 256 + rb(); if (hi > 0x1fffff) throw new Error('Overflow'); return hi * 4294967296 + lo; }
+      throw new Error('Indefinite CBOR');
+    }
+    function rbs(l) { if (l > bytes.length - pos) throw new Error('Truncated'); var s = bytes.slice(pos, pos + l); pos += l; return s; }
+    function rv(d) {
+      var init = rb(), maj = init >> 5, ai = init & 31;
+      if ((maj === 4 || maj === 5) && d > V5_MAX_CBOR_DEPTH) throw new Error('Depth');
+      if (maj === 0) return rl(ai);
+      if (maj === 1) return -1 - rl(ai);
+      if (maj === 2) return rbs(rl(ai));
+      if (maj === 3) return utf8FromBytes(rbs(rl(ai)));
+      if (maj === 4) { var al = rl(ai), arr = new Array(al); for (var i = 0; i < al; i++) arr[i] = rv(d + 1); return arr; }
+      if (maj === 5) { var ml = rl(ai), map = Object.create(null); for (var j = 0; j < ml; j++) { var k = rv(d + 1); map[k] = rv(d + 1); } return map; }
+      if (maj === 7 && ai === 20) return false;
+      if (maj === 7 && ai === 21) return true;
+      if (maj === 7 && ai === 22) return null;
+      throw new Error('Bad CBOR');
+    }
+    var dec = rv(1);
+    if (pos !== bytes.length || !bytesEqual(canonicalCbor(dec), bytes)) throw new Error('Non-canonical CBOR');
+    return dec;
+  }
+
+  function v5Fail(msg) { return { ok: false, error: msg, stateRoot: null, commitDigest: null, commit: null, segments: [], objects: null, objectCount: 0, eventCount: 0 }; }
+
+  function verifyKnowledgeImageV5Binary(bytes) {
+    if (!(bytes instanceof Uint8Array) || bytes.length < V5_DATA_START) return v5Fail('Truncated V5 header.');
+    if (bytesToAscii(bytes, 0, 8) !== V5_MAGIC) return v5Fail('Invalid V5 magic.');
+    if (readU16LE(bytes, 8) !== V5_VERSION || readU16LE(bytes, 12) !== V5_SUPERBLOCK_SIZE) return v5Fail('Unsupported V5 header.');
+    var candidates = [], slots = ['A', 'B'];
+    for (var s = 0; s < 2; s++) {
+      var off = V5_HEADER_SIZE + s * V5_SUPERBLOCK_SIZE;
+      if (bytesToAscii(bytes, off, off + 8) !== V5_SUPERBLOCK_MAGIC) continue;
+      var gen = readU64LE(bytes, off + 8), cOff = readU64LE(bytes, off + 16), cLen = readU64LE(bytes, off + 24);
+      if (gen < 0 || cOff < V5_DATA_START || cLen < V5_SEGMENT_HEADER_SIZE || cOff + cLen > bytes.length) continue;
+      if ('sha256-' + bytesToHex(bytes, off + 96, off + 128) !== digestDomain('superblock', bytes.subarray(off, off + 96))) continue;
+      candidates.push({ slot: slots[s], generation: gen, commitOffset: cOff, commitLength: cLen, commitDigest: 'sha256-' + bytesToHex(bytes, off + 32, off + 64), stateRoot: 'sha256-' + bytesToHex(bytes, off + 64, off + 96) });
+    }
+    if (candidates.length === 0) return v5Fail('No valid V5 superblock.');
+
+    var segments = [], offset = V5_DATA_START;
+    while (offset < bytes.length) {
+      if (segments.length >= V5_MAX_SEGMENTS || bytes.length - offset < V5_SEGMENT_HEADER_SIZE) return v5Fail('Bad KSEG bounds.');
+      if (bytesToAscii(bytes, offset, offset + 4) !== V5_SEGMENT_MAGIC) return v5Fail('Invalid KSEG magic.');
+      var kind = bytes[offset + 4], pLen = readU64LE(bytes, offset + 8), sLen = V5_SEGMENT_HEADER_SIZE + pLen;
+      if (pLen < 0 || pLen > V5_MAX_SEGMENT_SIZE || offset + sLen > bytes.length) return v5Fail('Invalid KSEG length.');
+      var payload = bytes.subarray(offset + V5_SEGMENT_HEADER_SIZE, offset + sLen);
+      var stored = 'sha256-' + bytesToHex(bytes, offset + 16, offset + 48);
+      if (stored !== digestDomain('segment', payload)) return v5Fail('KSEG segment digest mismatch at offset ' + offset + '.');
+      segments.push({ kind: kind, kindName: kind === 1 ? 'OBJECT' : kind === 2 ? 'EVENT' : kind === 3 ? 'COMMIT' : 'OPT_' + kind, offset: offset, length: sLen, digest: stored });
+      offset += sLen;
+    }
+    var objSeg = segments.find(function (x) { return x.kind === 1; });
+    var evtSeg = segments.find(function (x) { return x.kind === 2; });
+    var cmtSeg = segments.find(function (x) { return x.kind === 3; });
+    if (!objSeg || !evtSeg || !cmtSeg) return v5Fail('Missing required KSEG segment.');
+
+    var cPayload = bytes.subarray(cmtSeg.offset + V5_SEGMENT_HEADER_SIZE, cmtSeg.offset + cmtSeg.length);
+    var oPayload = bytes.subarray(objSeg.offset + V5_SEGMENT_HEADER_SIZE, objSeg.offset + objSeg.length);
+    var ePayload = bytes.subarray(evtSeg.offset + V5_SEGMENT_HEADER_SIZE, evtSeg.offset + evtSeg.length);
+    var commit;
+    try { commit = decodeCanonicalCbor(cPayload); } catch (err) { return v5Fail('COMMIT CBOR error: ' + err); }
+    var liveCmt = digestDomain('commit', cPayload);
+    var liveRoot = digestDomain('state', hexToBytes(liveCmt.slice(7)));
+    candidates.sort(function (a, b) { return b.generation - a.generation; });
+    var active = candidates.find(function (c) { return c.commitOffset === cmtSeg.offset && c.commitLength === cmtSeg.length && c.commitDigest === liveCmt && c.stateRoot === liveRoot; });
+    if (!active) return v5Fail('Superblock/COMMIT mismatch.');
+    if (commit.objectSegmentDigest !== objSeg.digest || commit.eventSegmentDigest !== evtSeg.digest) return v5Fail('Segment digest mismatch.');
+
+    var liveObjects = Object.create(null), oIds = [];
+    try {
+      var rawO = decodeCanonicalCbor(oPayload);
+      for (var i = 0; i < rawO.length; i++) {
+        var o = rawO[i];
+        if (digestDomain('object', canonicalCbor({ kind: o.kind, bytes: o.bytes, meta: o.meta })) !== o.id) throw new Error('Object digest mismatch');
+        oIds.push(o.id);
+        liveObjects[o.id] = { kind: o.kind, byteLength: o.bytes.length, content: utf8FromBytes(o.bytes) };
+      }
+      if (digestDomain('object-root', canonicalCbor(oIds)) !== commit.objectRoot) return v5Fail('objectRoot mismatch.');
+    } catch (err) { return v5Fail('OBJECT CBOR error: ' + err); }
+
+    var eIds = [];
+    try {
+      var rawE = decodeCanonicalCbor(ePayload);
+      for (var j = 0; j < rawE.length; j++) {
+        var e = rawE[j];
+        var norm = { version: e.version, transactionId: e.transactionId, parents: e.parents, actor: e.actor, actorCounter: e.actorCounter, kind: e.kind, target: e.target, payload: e.payload, provenance: e.provenance };
+        if (digestDomain('event', canonicalCbor(norm)) !== e.id) throw new Error('Event digest mismatch');
+        eIds.push(e.id);
+      }
+      if (digestDomain('event-root', canonicalCbor(eIds)) !== commit.eventRoot) return v5Fail('eventRoot mismatch.');
+    } catch (err) { return v5Fail('EVENT CBOR error: ' + err); }
+
+    return { ok: true, error: null, activeSuperblock: active.slot, generation: active.generation, commitDigest: liveCmt, stateRoot: liveRoot, commit: commit, segments: segments, objects: liveObjects, objectCount: oIds.length, eventCount: eIds.length };
+  }
+
+  function parseRuleChunk(txt) {
+    var fields = Object.create(null), lines = txt.split(/\r?\n/);
+    for (var i = 0; i < lines.length; i++) { var m = /^([A-Z][A-Z0-9_]+):\s*(.+?)\s*$/.exec(lines[i]); if (m) fields[m[1]] = m[2]; }
+    return { ruleId: fields.RULE_ID, editionId: fields.EDITION_ID, fields: fields };
+  }
+  function parseList(raw, allowNone) { if (allowNone && raw === 'NONE') return []; return raw.split(',').map(function (s) { return s.trim(); }).filter(Boolean); }
+  function normCap(s) { var u = String(s).trim().toUpperCase(); return u.startsWith('CAP_') ? u.slice(4) : u; }
+
+  function validateReceiptAndExtractRules(bundleObj, objectsMap, liveSha, liveRoot, expectedPin, canonicalQuery) {
+    if (!bundleObj || !bundleObj.pack || bundleObj.pack.byteSha256 !== liveSha || bundleObj.pack.stateRoot !== liveRoot) {
+      return { ok: false, verdict: 'ABSTAIN', reason: 'RECEIPT_PACK_MISMATCH', detail: 'Bundle pin disagrees with .v5 bytes' };
+    }
+    if (expectedPin && (liveSha !== expectedPin.sha256 || liveRoot !== expectedPin.stateRoot)) {
+      return { ok: false, verdict: 'ABSTAIN', reason: 'PIN_EDITION_MISMATCH', detail: 'Expected pin ' + expectedPin.edition + ', got ' + liveSha.slice(0, 12) + '...' };
+    }
+    var r = bundleObj.receipt;
+    if (!r || r.query !== canonicalQuery) {
+      return { ok: false, verdict: 'ABSTAIN', reason: 'QUERY_MISMATCH', detail: 'Expected "' + canonicalQuery + '", got "' + String(r && r.query) + '"' };
+    }
+    var parsedById = Object.create(null), inspected = [], editionId = null;
+    for (var i = 0; i < r.returned.length; i++) {
+      var sp = r.returned[i], obj = objectsMap[sp.objectId];
+      if (!obj) return { ok: false, verdict: 'ABSTAIN', reason: 'UNKNOWN_RETURNED_OBJECT', detail: 'Missing ' + sp.objectId };
+      var len = utf8ToBytes(obj.content).length;
+      if (sp.start !== 0 || sp.end !== len) return { ok: false, verdict: 'ABSTAIN', reason: 'TRUNCATED_OBJECT_SPAN', detail: 'Truncated span' };
+      var p = parseRuleChunk(obj.content);
+      if (!REQUIRED_RULE_ID_SET.has(p.ruleId)) return { ok: false, verdict: 'ABSTAIN', reason: 'UNSUPPORTED_RULE_ID', detail: p.ruleId };
+      editionId = p.editionId;
+      parsedById[p.ruleId] = p;
+      inspected.push({ objectId: sp.objectId, byteLength: len, content: obj.content, parsed: p });
+    }
+    var retIds = Object.keys(parsedById).sort();
+    var missing = REQUIRED_RULE_IDS.filter(function (id) { return !parsedById[id]; });
+    if (missing.length > 0) {
+      return { ok: false, verdict: 'ABSTAIN', reason: 'MISSING_REQUIRED_RULE', detail: 'Retrieved ' + retIds.length + '/4; omitted: ' + missing.join(', '), retrievedRuleIds: retIds, missingRules: missing, inspectedChunks: inspected };
+    }
+    var h = parsedById['host-and-volumes'].fields, c = parsedById['container-hardening'].fields, k = parsedById['capabilities-and-images'].fields, x = parsedById['exceptions-and-verdicts'].fields;
+    return {
+      ok: true, editionId: editionId, retrievedRuleIds: retIds, missingRules: [], inspectedChunks: inspected,
+      rules: {
+        editionId: editionId,
+        forbidHostNetwork: h.FORBID_HOST_NETWORK === 'true', forbidHostPID: h.FORBID_HOST_PID === 'true',
+        forbidHostIPC: h.FORBID_HOST_IPC === 'true', forbidHostPath: h.FORBID_HOST_PATH === 'true',
+        allowedVolumeTypes: parseList(h.ALLOWED_VOLUME_TYPES, false),
+        evaluateInitContainers: c.EVALUATE_INIT_CONTAINERS === 'true', evaluateEphemeralContainers: c.EVALUATE_EPHEMERAL_CONTAINERS === 'true',
+        forbidPrivileged: c.FORBID_PRIVILEGED === 'true', requireAllowPrivEscalationFalse: c.REQUIRE_ALLOW_PRIV_ESCALATION_FALSE === 'true',
+        requireRunAsNonRoot: c.REQUIRE_RUN_AS_NON_ROOT === 'true', forbidUidZero: c.FORBID_UID_ZERO === 'true',
+        requireReadOnlyRootFs: c.REQUIRE_READ_ONLY_ROOT_FS === 'true', allowedSeccompTypes: parseList(c.ALLOWED_SECCOMP_TYPES, false),
+        requireDropAll: k.REQUIRE_DROP_ALL === 'true', allowedAddCaps: parseList(k.ALLOWED_ADD_CAPS, true),
+        forbiddenCaps: parseList(k.FORBIDDEN_CAPS, true), requireImageDigest: k.REQUIRE_IMAGE_DIGEST === 'true',
+        allowedRegistries: parseList(k.ALLOWED_REGISTRIES, false),
+        allowAdmissionExceptions: x.ALLOW_ADMISSION_EXCEPTIONS === 'true',
+        exemptableControls: parseList(x.EXEMPTABLE_CONTROLS, true),
+        requireUnexpiredException: x.REQUIRE_UNEXPIRED_EXCEPTION === 'true',
+        maxAttestationAgeSec: Number(x.MAX_ATTESTATION_AGE_SEC),
+      },
+    };
+  }
+
+  function evaluateWorkloadManifest(manifest, rules) {
+    var att = manifest.attestation;
+    if (!att || att.verified !== true || !Number.isSafeInteger(att.issuedAtEpoch) || att.issuedAtEpoch < 0 || att.issuedAtEpoch > manifest.admissionEpoch || (manifest.admissionEpoch - att.issuedAtEpoch) > rules.maxAttestationAgeSec) {
+      var age = att && typeof att.issuedAtEpoch === 'number' ? manifest.admissionEpoch - att.issuedAtEpoch : null;
+      return {
+        verdict: 'ABSTAIN', reason: 'STALE_OR_UNVERIFIED_PREDICATE',
+        detail: !att || att.verified !== true ? 'Attestation predicate unverified' : 'Attestation stale (' + age + 's > ' + rules.maxAttestationAgeSec + 's)',
+        admitted: false, appliedExceptionIds: [], findings: { hostEscape: [], privEsc: [], capability: [], image: [], hardening: [], exempted: [] },
+      };
+    }
+    var hostEscape = [], privEsc = [], capability = [], image = [], hardening = [], exempted = [], applied = new Set();
+    if (rules.forbidHostNetwork && manifest.hostNetwork) hostEscape.push({ detail: 'Pod sets hostNetwork=true' });
+    if (rules.forbidHostPID && manifest.hostPID) hostEscape.push({ detail: 'Pod sets hostPID=true' });
+    if (rules.forbidHostIPC && manifest.hostIPC) hostEscape.push({ detail: 'Pod sets hostIPC=true' });
+    for (var vi = 0; vi < manifest.volumes.length; vi++) {
+      var vol = manifest.volumes[vi];
+      if (rules.forbidHostPath && vol.type === 'hostPath') hostEscape.push({ detail: 'Volume "' + vol.name + '" mounts forbidden hostPath' });
+      else if (rules.allowedVolumeTypes.indexOf(vol.type) === -1) hostEscape.push({ detail: 'Volume "' + vol.name + '" disallowed type ' + vol.type });
+    }
+    var sortedExc = manifest.exceptions.slice().sort(function (a, b) { return a.id < b.id ? -1 : a.id > b.id ? 1 : 0; });
+    function findExc(cName, cRole, ctrl) {
+      if (!rules.allowAdmissionExceptions || rules.exemptableControls.indexOf(ctrl) === -1) return null;
+      for (var i = 0; i < sortedExc.length; i++) {
+        var ex = sortedExc[i];
+        if (ex.signed && (!rules.requireUnexpiredException || ex.expiresAtEpoch >= manifest.admissionEpoch) &&
+            ex.namespace === manifest.namespace && ex.workloadName === manifest.workloadName &&
+            ex.containerName === cName && ex.containerRole === cRole && ex.controls.indexOf(ctrl) !== -1) return ex;
+      }
+      return null;
+    }
+    var podSc = manifest.podSecurityContext || {};
+    var allowCaps = new Set(rules.allowedAddCaps.map(normCap)), forbCaps = new Set(rules.forbiddenCaps.map(normCap));
+    var groups = [];
+    if (rules.evaluateInitContainers) groups.push(['init', manifest.initContainers]);
+    groups.push(['app', manifest.containers]);
+    if (rules.evaluateEphemeralContainers) groups.push(['ephemeral', manifest.ephemeralContainers]);
+    for (var gi = 0; gi < groups.length; gi++) {
+      var role = groups[gi][0], list = groups[gi][1];
+      for (var ci = 0; ci < list.length; ci++) {
+        var c = list[ci];
+        if (rules.forbidPrivileged && c.privileged === true) privEsc.push({ detail: role + ':' + c.name + ' privileged=true' });
+        var allowPE = c.allowPrivilegeEscalation === undefined ? true : c.allowPrivilegeEscalation === true;
+        if (rules.requireAllowPrivEscalationFalse && allowPE) privEsc.push({ detail: role + ':' + c.name + ' allows privilege escalation' });
+        var drops = (c.capabilities && c.capabilities.drop ? c.capabilities.drop : []).map(normCap);
+        var adds = Array.from(new Set((c.capabilities && c.capabilities.add ? c.capabilities.add : []).map(normCap))).sort();
+        if (rules.requireDropAll && drops.indexOf('ALL') === -1) capability.push({ detail: role + ':' + c.name + ' missing drop ALL' });
+        for (var ai = 0; ai < adds.length; ai++) {
+          var cap = adds[ai];
+          if (cap === 'NET_ADMIN' && role === 'init') {
+            var exC = findExc(c.name, 'init', 'INIT_NET_ADMIN_MESH');
+            if (exC) { applied.add(exC.id); exempted.push({ detail: 'init:' + c.name + ' NET_ADMIN exempted by ' + exC.id }); }
+            else capability.push({ detail: 'init:' + c.name + ' forbidden NET_ADMIN (unexempted)' });
+          } else if (forbCaps.has(cap) || !allowCaps.has(cap)) {
+            capability.push({ detail: role + ':' + c.name + ' disallowed capability ' + cap });
+          }
+        }
+        if (rules.requireImageDigest && !SHA256_DIGEST_RE.test(c.image)) image.push({ detail: role + ':' + c.name + ' lacks @sha256 digest' });
+        var regOk = rules.allowedRegistries.some(function (rg) { return c.image.startsWith(rg.endsWith('/') ? rg : rg + '/'); });
+        if (!regOk) image.push({ detail: role + ':' + c.name + ' untrusted registry' });
+        var nonRoot = c.runAsNonRoot !== undefined ? c.runAsNonRoot === true : podSc.runAsNonRoot === true;
+        var uid = c.runAsUser !== undefined ? c.runAsUser : (podSc.runAsUser !== undefined ? podSc.runAsUser : null);
+        var seccomp = c.seccompProfile !== undefined ? c.seccompProfile : (podSc.seccompProfile || 'Unconfined');
+        var roFs = c.readOnlyRootFilesystem === true;
+        if (rules.requireRunAsNonRoot && !nonRoot) hardening.push({ detail: role + ':' + c.name + ' runAsNonRoot not enforced' });
+        if (rules.forbidUidZero && uid === 0) hardening.push({ detail: role + ':' + c.name + ' runs as UID 0' });
+        if (rules.allowedSeccompTypes.indexOf(seccomp) === -1) hardening.push({ detail: role + ':' + c.name + ' seccomp ' + seccomp + ' disallowed' });
+        if (rules.requireReadOnlyRootFs && !roFs) {
+          var exR = role === 'init' ? findExc(c.name, 'init', 'INIT_READ_ONLY_ROOT_FS') : null;
+          if (exR) { applied.add(exR.id); exempted.push({ detail: 'init:' + c.name + ' writable rootFS exempted by ' + exR.id }); }
+          else hardening.push({ detail: role + ':' + c.name + ' writable rootFilesystem' });
+        }
+      }
+    }
+    var appArr = Array.from(applied).sort();
+    var verdict = hostEscape.length ? 'DENY_HOST_ESCAPE' : privEsc.length ? 'DENY_PRIVILEGE_ESCALATION' : capability.length ? 'DENY_CAPABILITY' : image.length ? 'DENY_IMAGE_POLICY' : hardening.length ? 'DENY_HARDENING' : appArr.length ? 'ADMIT_WITH_EXCEPTION' : 'ADMIT';
+    return {
+      verdict: verdict, reason: null, admitted: verdict === 'ADMIT' || verdict === 'ADMIT_WITH_EXCEPTION',
+      appliedExceptionIds: appArr, findings: { hostEscape: hostEscape, privEsc: privEsc, capability: capability, image: image, hardening: hardening, exempted: exempted },
+    };
+  }
+
+  function evaluateForensicScenario(bundle, opts) {
+    var rec = bundle.receipts[opts.receiptName], pk = bundle.packs[opts.suppliedPackKey], expRaw = bundle.pins.editions[opts.expectedEditionKey];
+    var expectedPin = { edition: opts.expectedEditionKey, sha256: expRaw.sha256, stateRoot: expRaw.stateRoot };
+    var bundleObj = JSON.parse(rec.raw), rawText = rec.raw, bytes = base64ToBytes(pk.base64);
+    if (opts.tamperMode === 'receipt-root') {
+      var o = bundleObj.receipt.queryResult.resultRoot;
+      bundleObj.receipt.queryResult.resultRoot = o.slice(0, -1) + (o.endsWith('0') ? '1' : '0');
+      rawText = JSON.stringify(bundleObj, null, 2) + '\n';
+    } else if (opts.tamperMode === 'pack-byte') {
+      bytes[Math.floor(bytes.length / 2)] ^= 0x01;
+    }
+    var liveSha = sha256Bytes(bytes), liveBundleSha = 'sha256-' + sha256Utf8(rawText), v5Live = verifyKnowledgeImageV5Binary(bytes);
+    var verified = opts.tamperMode === 'none' && v5Live.ok && liveSha === pk.sha256 && v5Live.stateRoot === pk.stateRoot &&
+                   bundleObj.pack.byteSha256 === liveSha && liveBundleSha === rec.bundleSha256 && rec.verify.ok === true;
+    if (!verified) {
+      return {
+        receiptVerified: false, pinMatchesExpected: false, queryOk: false, v5Live: v5Live, livePackSha256: liveSha,
+        packRec: pk, receiptRec: rec, inspectedChunks: [], retrievedRuleIds: [], missingRuleIds: [],
+        hostExitCode: 1, hostReason: 'RECEIPT_VERIFY_FAILED', hostDetail: v5Live.ok ? 'Receipt digest/root tamper detected' : v5Live.error,
+        extractedRules: null, rawReceiptText: rawText,
+      };
+    }
+    var ext = validateReceiptAndExtractRules(bundleObj, v5Live.objects, liveSha, v5Live.stateRoot, expectedPin, bundle.meta.canonicalQuery);
+    var chunks = ext.inspectedChunks || Object.keys(v5Live.objects).map(function (id) {
+      var ob = v5Live.objects[id]; return { objectId: id, byteLength: ob.byteLength, content: ob.content, parsed: parseRuleChunk(ob.content) };
+    });
+    return {
+      receiptVerified: true, pinMatchesExpected: liveSha === expectedPin.sha256 && v5Live.stateRoot === expectedPin.stateRoot,
+      queryOk: bundleObj.receipt.query === bundle.meta.canonicalQuery, v5Live: v5Live, livePackSha256: liveSha,
+      packRec: pk, receiptRec: rec, inspectedChunks: chunks,
+      retrievedRuleIds: ext.retrievedRuleIds || rec.retrievedRuleIds || [], missingRuleIds: ext.missingRules || rec.missingRuleIds || [],
+      hostExitCode: ext.ok ? 0 : 1, hostReason: ext.ok ? null : ext.reason, hostDetail: ext.ok ? null : ext.detail,
+      extractedRules: ext.ok ? ext.rules : null, rawReceiptText: rawText,
+    };
+  }
+
+  root.__KNOLO_ENGINE__ = {
+    sha256Bytes: sha256Bytes, base64ToBytes: base64ToBytes,
+    verifyKnowledgeImageV5Binary: verifyKnowledgeImageV5Binary,
+    evaluateWorkloadManifest: evaluateWorkloadManifest,
+    evaluateForensicScenario: evaluateForensicScenario,
+  };
+})(typeof globalThis !== 'undefined' ? globalThis : window);
+</script>
+
+<script id="knolo-ui">
+(function () {
+  'use strict';
+  if (typeof document === 'undefined') return;
+  var E = globalThis.__KNOLO_ENGINE__;
+  var BUNDLE = JSON.parse(document.getElementById('knolo-proof-bundle').textContent);
+
+  var SCENARIOS = [
+    { id: 'ed-a', kicker: 'Edition A · PSS Restricted', title: 'Strict PSS 2026 (4/4)', expectedEditionKey: 'edition-a', receiptName: 'edition-a', suppliedPackKey: 'edition-a', tamperMode: 'none', manifestOverride: null, trap: false },
+    { id: 'ed-b', kicker: 'Edition B · Mesh Exception', title: 'Baseline + Mesh (4/4)', expectedEditionKey: 'edition-b', receiptName: 'edition-b', suppliedPackKey: 'edition-b', tamperMode: 'none', manifestOverride: null, trap: false },
+    { id: 'partial', kicker: 'Valid Receipt · limit: 2', title: 'Partial Rules ABSTAIN', expectedEditionKey: 'edition-b', receiptName: 'edition-b-partial', suppliedPackKey: 'edition-b', tamperMode: 'none', manifestOverride: null, trap: true },
+    { id: 'stale', kicker: 'Valid 4/4 Receipt · 3601s', title: 'Stale Predicate ABSTAIN', expectedEditionKey: 'edition-b', receiptName: 'edition-b', suppliedPackKey: 'edition-b', tamperMode: 'none', manifestOverride: 2, trap: true },
+    { id: 'swap', kicker: 'Cross-Edition Swap', title: 'Ed A Receipt vs Ed B Pin', expectedEditionKey: 'edition-b', receiptName: 'edition-a', suppliedPackKey: 'edition-a', tamperMode: 'none', manifestOverride: null, trap: true },
+    { id: 'cross-q', kicker: 'Cross-Question Replay', title: 'Host-Only Receipt Trap', expectedEditionKey: 'edition-a', receiptName: 'edition-a-host-only', suppliedPackKey: 'edition-a', tamperMode: 'none', manifestOverride: null, trap: true },
+    { id: 'pack-tamper', kicker: '1-Bit Image Tamper', title: 'Corrupt .v5 Pack Bytes', expectedEditionKey: 'edition-a', receiptName: 'edition-a', suppliedPackKey: 'edition-a', tamperMode: 'pack-byte', manifestOverride: null, trap: true },
+    { id: 'root-tamper', kicker: '1-Char Receipt Tamper', title: 'Mutated resultRoot Hash', expectedEditionKey: 'edition-a', receiptName: 'edition-a', suppliedPackKey: 'edition-a', tamperMode: 'receipt-root', manifestOverride: null, trap: true },
+  ];
+
+  var state = { scenarioId: 'ed-a', manifestIndex: 0, tab: 'gate' };
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function badgeCls(v) { return v === 'ADMIT' ? 'ok' : v === 'ADMIT_WITH_EXCEPTION' ? 'exc' : v === 'ABSTAIN' ? 'abstain' : 'deny'; }
+
+  function getActiveManifest(scDef) {
+    var idx = scDef.manifestOverride !== null ? scDef.manifestOverride : state.manifestIndex;
+    var m = JSON.parse(JSON.stringify(BUNDLE.manifests[idx]));
+    var initCap = document.getElementById('sb-init-cap').value;
+    if (initCap !== 'fixture' && m.initContainers.length > 0) {
+      m.initContainers[0].capabilities.add = initCap === 'NONE' ? [] : [initCap];
+    }
+    if (document.getElementById('sb-host-net').checked) m.hostNetwork = true;
+    if (document.getElementById('sb-expire-exc').checked) m.exceptions.forEach(function (e) { e.expiresAtEpoch = m.admissionEpoch - 1; });
+    if (document.getElementById('sb-stale-att').checked) m.attestation.issuedAtEpoch = m.admissionEpoch - 3601;
+    return m;
+  }
+
+  function renderPodSvg(m) {
+    var items = [];
+    m.initContainers.forEach(function (c) { items.push({ role: 'init', c: c }); });
+    m.containers.forEach(function (c) { items.push({ role: 'app', c: c }); });
+    m.ephemeralContainers.forEach(function (c) { items.push({ role: 'ephemeral', c: c }); });
+    var h = Math.max(220, 95 + items.length * 64);
+    var svg = '<svg viewBox="0 0 600 ' + h + '" width="100%" height="' + h + '">';
+    var hostBad = m.hostNetwork || m.hostPID || m.hostIPC || m.volumes.some(function (v) { return v.type === 'hostPath'; });
+    svg += '<rect x="10" y="10" width="580" height="' + (h - 20) + '" rx="10" fill="#0e1524" stroke="' + (hostBad ? '#f43f5e' : '#38bdf8') + '" stroke-width="1.8"/>';
+    svg += '<text x="24" y="34" fill="#f8fafc" font-family="monospace" font-size="12" font-weight="700">Pod: ' + esc(m.namespace + '/' + m.workloadName) + '</text>';
+    svg += '<text x="24" y="52" fill="#94a6c2" font-family="monospace" font-size="10.5">hostNet=' + m.hostNetwork + ' hostPID=' + m.hostPID + ' hostIPC=' + m.hostIPC + ' | vols=' + esc(m.volumes.map(function (v) { return v.type; }).join(',')) + '</text>';
+    var age = m.admissionEpoch - m.attestation.issuedAtEpoch;
+    svg += '<text x="24" y="68" fill="' + (age > 3600 || !m.attestation.verified ? '#f59e0b' : '#10b981') + '" font-family="monospace" font-size="10.5">Attestation: verified=' + m.attestation.verified + ' age=' + age + 's (max 3600s) | exceptions=' + m.exceptions.length + '</text>';
+    items.forEach(function (it, idx) {
+      var y = 84 + idx * 60, c = it.c;
+      var caps = (c.capabilities && c.capabilities.add ? c.capabilities.add.join(',') : '') || 'none';
+      var warn = c.privileged || caps.indexOf('ADMIN') !== -1 || c.readOnlyRootFilesystem === false;
+      svg += '<rect x="24" y="' + y + '" width="552" height="50" rx="7" fill="#070b13" stroke="' + (warn ? '#f43f5e' : '#10b981') + '" stroke-width="1.5"/>';
+      svg += '<text x="36" y="' + (y + 20) + '" fill="#f8fafc" font-family="monospace" font-size="11" font-weight="700">[' + esc(it.role.toUpperCase()) + '] ' + esc(c.name) + '</text>';
+      svg += '<text x="36" y="' + (y + 38) + '" fill="#94a6c2" font-family="monospace" font-size="10">priv=' + Boolean(c.privileged) + ' roFS=' + Boolean(c.readOnlyRootFilesystem) + ' addCaps=' + esc(caps) + ' img=' + esc(c.image.slice(0, 38)) + '</text>';
+    });
+    svg += '</svg>';
+    return svg;
+  }
+
+  function render() {
+    var scDef = SCENARIOS.find(function (s) { return s.id === state.scenarioId; }) || SCENARIOS[0];
+    var res = E.evaluateForensicScenario(BUNDLE, scDef);
+    var manifest = getActiveManifest(scDef);
+    var sol = res.extractedRules ? E.evaluateWorkloadManifest(manifest, res.extractedRules) : null;
+    var finalExit = (res.hostExitCode === 0 && sol && sol.verdict !== 'ABSTAIN') ? 0 : 1;
+
+    document.getElementById('scenario-bar').innerHTML = SCENARIOS.map(function (s) {
+      return '<button type="button" class="scenario-btn' + (s.trap ? ' trap' : '') + (s.id === state.scenarioId ? ' active' : '') + '" data-sc="' + s.id + '"><div class="sc-kicker">' + esc(s.kicker) + '</div><div class="sc-title">' + esc(s.title) + '</div></button>';
+    }).join('');
+
+    var gates = [
+      { label: 'Gate 1 · Crypto .v5 + Receipt', cls: res.receiptVerified ? 'pass' : 'fail', status: res.receiptVerified ? 'PASS (ok: true)' : 'FAIL CLOSED', detail: res.receiptVerified ? 'Live Superblock/KSEG/COMMIT/OBJECT/EVENT verified' : res.hostDetail },
+      { label: 'Gate 2 · Pinned Edition', cls: res.receiptVerified && res.pinMatchesExpected ? 'pass' : 'fail', status: res.receiptVerified && res.pinMatchesExpected ? 'PASS (' + scDef.expectedEditionKey + ')' : 'REJECTED', detail: 'sha256 ' + res.livePackSha256.slice(0, 16) + '...' },
+      { label: 'Gate 3 · Query & Spans', cls: res.receiptVerified && res.pinMatchesExpected && res.queryOk ? 'pass' : 'fail', status: res.receiptVerified && res.pinMatchesExpected && res.queryOk ? 'PASS (match: all)' : 'REJECTED', detail: 'Query: "' + res.receiptRec.query + '"' },
+      { label: 'Gate 4 · 4/4 Rules & Freshness', cls: finalExit === 0 ? 'pass' : (res.receiptVerified ? 'warn' : 'fail'), status: finalExit === 0 ? 'PASS (4/4 + fresh)' : 'ABSTAIN (' + (res.hostReason || (sol && sol.reason)) + ')', detail: res.hostReason ? ('Missing: ' + (res.missingRuleIds.join(', ') || res.hostDetail)) : (sol && sol.verdict === 'ABSTAIN' ? sol.detail : 'All 4 PSS rules + fresh attestation verified') },
+      { label: 'Gate 5 · Admission Verdict', cls: finalExit === 0 ? (sol.admitted ? 'pass' : 'warn') : 'fail', status: sol ? sol.verdict : 'ABSTAIN (exit 1)', detail: sol ? ('Exit ' + finalExit + ' · Exceptions: ' + (sol.appliedExceptionIds.join(', ') || 'none')) : 'Host refused without complete verified policy' },
+    ];
+    document.getElementById('gate-strip').innerHTML = gates.map(function (g) {
+      return '<div class="gate-card ' + g.cls + '"><div class="gate-label">' + esc(g.label) + '</div><div class="gate-status">' + esc(g.status) + '</div><div class="gate-detail">' + esc(g.detail) + '</div></div>';
+    }).join('');
+
+    document.getElementById('pod-svg').innerHTML = renderPodSvg(manifest);
+    if (!sol || sol.verdict === 'ABSTAIN') {
+      var reason = res.hostReason || (sol && sol.reason);
+      var detail = res.hostDetail || (sol && sol.detail);
+      document.getElementById('verdict-box').innerHTML = '<span class="badge abstain">ABSTAIN · EXIT CODE 1</span><p style="margin:10px 0 0;"><strong>Reason:</strong> <code>' + esc(reason) + '</code></p><p style="margin:6px 0 0; color:var(--text-dim);">' + esc(detail) + '</p>';
+      document.getElementById('findings-box').innerHTML = '';
+    } else {
+      document.getElementById('verdict-box').innerHTML = '<span class="badge ' + badgeCls(sol.verdict) + '">' + esc(sol.verdict) + ' · EXIT CODE 0</span><div class="kv" style="margin-top:12px;"><div class="kv-k">Edition</div><div class="kv-v">' + esc(res.extractedRules.editionId) + '</div><div class="kv-k">Admitted</div><div class="kv-v">' + String(sol.admitted) + '</div><div class="kv-k">Applied Exceptions</div><div class="kv-v">' + esc(sol.appliedExceptionIds.join(', ') || 'none') + '</div></div>';
+      var rows = [].concat(sol.findings.hostEscape.map(function (x) { return ['HOST_ESCAPE', x.detail]; }))
+        .concat(sol.findings.privEsc.map(function (x) { return ['PRIV_ESC', x.detail]; }))
+        .concat(sol.findings.capability.map(function (x) { return ['CAPABILITY', x.detail]; }))
+        .concat(sol.findings.image.map(function (x) { return ['IMAGE', x.detail]; }))
+        .concat(sol.findings.hardening.map(function (x) { return ['HARDENING', x.detail]; }))
+        .concat(sol.findings.exempted.map(function (x) { return ['EXEMPTED', x.detail]; }));
+      document.getElementById('findings-box').innerHTML = rows.length === 0 ? '<p style="color:#6ee7b7;">Zero blocking or exempted findings — clean PSS Restricted admission.</p>' : '<table><thead><tr><th>Category</th><th>Detail</th></tr></thead><tbody>' + rows.map(function (r) { return '<tr><td class="mono">' + esc(r[0]) + '</td><td>' + esc(r[1]) + '</td></tr>'; }).join('') + '</tbody></table>';
+    }
+
+    var v5 = res.v5Live;
+    document.getElementById('v5-meta').innerHTML = v5.ok ? '<div class="kv"><div class="kv-k">Pack</div><div class="kv-v">' + esc(res.packRec.packFile) + ' (' + res.packRec.bytes + ' B)</div><div class="kv-k">Live SHA-256</div><div class="kv-v">' + esc(res.livePackSha256) + '</div><div class="kv-k">Superblock</div><div class="kv-v">Slot ' + esc(v5.activeSuperblock) + ' (gen ' + v5.generation + ')</div><div class="kv-k">stateRoot</div><div class="kv-v">' + esc(v5.stateRoot) + '</div><div class="kv-k">objectRoot</div><div class="kv-v">' + esc(v5.commit.objectRoot) + ' (' + v5.objectCount + ' objects)</div><div class="kv-k">eventRoot</div><div class="kv-v">' + esc(v5.commit.eventRoot) + ' (' + v5.eventCount + ' events)</div></div>' : '<p style="color:#fda4af;">Binary V5 verification FAILED CLOSED: ' + esc(v5.error) + '</p>';
+    document.getElementById('v5-segments').innerHTML = v5.ok ? '<table><thead><tr><th>Kind</th><th>Offset</th><th>Bytes</th><th>Digest</th></tr></thead><tbody>' + v5.segments.map(function (sg) { return '<tr><td class="mono">' + esc(sg.kindName) + '</td><td class="mono">' + sg.offset + '</td><td class="mono">' + sg.length + '</td><td class="mono">' + esc(sg.digest.slice(0, 26)) + '...</td></tr>'; }).join('') + '</tbody></table>' : '';
+    document.getElementById('v5-chunks').innerHTML = res.inspectedChunks.length ? res.inspectedChunks.map(function (ch) { return '<div style="margin-bottom:10px;"><div class="mono" style="font-size:11.5px; color:var(--cyan);">' + esc(ch.parsed.ruleId) + ' (' + esc(ch.parsed.editionId) + ')</div><pre style="max-height:140px; margin-top:4px;">' + esc(ch.content) + '</pre></div>'; }).join('') : '<p style="color:var(--text-dim);">Fail-closed: zero chunks mounted.</p>';
+
+    document.getElementById('cli-verify-pre').textContent = res.receiptVerified ? JSON.stringify(res.receiptRec.verify, null, 2) : JSON.stringify({ ok: false, error: res.hostDetail }, null, 2);
+    document.getElementById('cli-cite-pre').textContent = res.receiptVerified ? JSON.stringify(res.receiptRec.cite, null, 2) : JSON.stringify({ ok: false, error: 'Cite refused: verification failed closed.' }, null, 2);
+    document.getElementById('raw-receipt-pre').textContent = res.rawReceiptText;
+
+    var ps = BUNDLE.proofSpace;
+    document.getElementById('oracle-summary').innerHTML =
+      '<div class="stat-box"><div class="stat-num">' + ps.totalStates.toLocaleString() + '</div><div class="stat-lbl">Exhaustive K8s Admission States</div></div>' +
+      '<div class="stat-box"><div class="stat-num">' + ps.totalEvaluations.toLocaleString() + '</div><div class="stat-lbl">Dual-Edition Solver-vs-Oracle Checks</div></div>' +
+      '<div class="stat-box"><div class="stat-num">' + ps.totalDivergentStates.toLocaleString() + '</div><div class="stat-lbl">Dual-Edition Divergent States</div></div>' +
+      '<div class="stat-box"><div class="stat-num">' + ps.discrepancies + '</div><div class="stat-lbl">Discrepancies (0 Mismatches)</div></div>';
+    document.getElementById('oracle-table').innerHTML = '<table><thead><tr><th>Suite</th><th>States</th><th>Dual Checks</th><th>Divergent</th><th>Ed A Admit</th><th>Ed B Admit+Exc</th><th>Abstain</th></tr></thead><tbody>' +
+      ps.suites.map(function (su) {
+        return '<tr><td>' + esc(su.title) + '</td><td class="mono">' + su.states.toLocaleString() + '</td><td class="mono">' + su.evaluations.toLocaleString() + '</td><td class="mono">' + su.divergentStates.toLocaleString() + '</td><td class="mono">' + su.verdictsA.ADMIT.toLocaleString() + '</td><td class="mono">' + (su.verdictsB.ADMIT + su.verdictsB.ADMIT_WITH_EXCEPTION).toLocaleString() + '</td><td class="mono">' + su.verdictsA.ABSTAIN.toLocaleString() + '</td></tr>';
+      }).join('') + '</tbody></table>';
+
+    ['gate', 'v5', 'receipt', 'oracle'].forEach(function (t) { document.getElementById('tab-' + t).classList.toggle('hidden', state.tab !== t); });
+    document.querySelectorAll('.tab-btn[data-tab]').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-tab') === state.tab); });
+  }
+
+  var sel = document.getElementById('manifest-select');
+  BUNDLE.manifests.forEach(function (m, i) { var opt = document.createElement('option'); opt.value = String(i); opt.textContent = m.workloadId + ' -- ' + m.title; sel.appendChild(opt); });
+  document.getElementById('scenario-bar').addEventListener('click', function (ev) { var b = ev.target.closest('.scenario-btn'); if (!b) return; state.scenarioId = b.getAttribute('data-sc'); render(); });
+  document.querySelectorAll('.tab-btn[data-tab]').forEach(function (b) { b.addEventListener('click', function () { state.tab = b.getAttribute('data-tab'); render(); }); });
+  sel.addEventListener('change', function () { state.manifestIndex = Number(sel.value); render(); });
+  ['sb-init-cap', 'sb-host-net', 'sb-expire-exc', 'sb-stale-att'].forEach(function (id) { document.getElementById(id).addEventListener('change', render); });
+  document.getElementById('sb-reset').addEventListener('click', function () {
+    document.getElementById('sb-init-cap').value = 'fixture';
+    document.getElementById('sb-host-net').checked = false;
+    document.getElementById('sb-expire-exc').checked = false;
+    document.getElementById('sb-stale-att').checked = false;
+    render();
+  });
+  render();
+})();
+</script>
+</body>
+</html>

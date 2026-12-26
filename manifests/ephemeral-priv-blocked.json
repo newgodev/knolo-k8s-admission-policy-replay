@@ -1,0 +1,58 @@
+{
+  "workloadId": "prod-checkout/cart-svc",
+  "title": "Ephemeral Debug Container Privilege Escalation Trap",
+  "description": "Main app container is PSS Restricted compliant, yet an attached ephemeralContainer omits allowPrivilegeEscalation (defaults to true) and sets privileged=true. Both editions return DENY_PRIVILEGE_ESCALATION.",
+  "namespace": "prod-checkout",
+  "workloadName": "cart-svc",
+  "admissionEpoch": 1796083200,
+  "attestation": {
+    "verified": true,
+    "issuedAtEpoch": 1796083140,
+    "issuer": "admission-cosign-gate"
+  },
+  "podSecurityContext": {
+    "runAsNonRoot": true,
+    "runAsUser": 10001,
+    "seccompProfile": "RuntimeDefault"
+  },
+  "hostNetwork": false,
+  "hostPID": false,
+  "hostIPC": false,
+  "volumes": [
+    {
+      "name": "tmp",
+      "type": "emptyDir"
+    }
+  ],
+  "initContainers": [],
+  "containers": [
+    {
+      "name": "cart-svc",
+      "image": "registry.internal.example/checkout/cart@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "privileged": false,
+      "allowPrivilegeEscalation": false,
+      "readOnlyRootFilesystem": true,
+      "capabilities": {
+        "drop": [
+          "ALL"
+        ],
+        "add": []
+      }
+    }
+  ],
+  "ephemeralContainers": [
+    {
+      "name": "debugger",
+      "image": "registry.internal.example/debug/toolbox@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "privileged": true,
+      "readOnlyRootFilesystem": true,
+      "capabilities": {
+        "drop": [
+          "ALL"
+        ],
+        "add": []
+      }
+    }
+  ],
+  "exceptions": []
+}

@@ -1,0 +1,60 @@
+{
+  "workloadId": "prod-infra/node-agent",
+  "title": "Non-Exemptable Host Escape (hostPath + hostPID)",
+  "description": "Mounts hostPath /var/run/docker.sock and shares hostPID. Highest-precedence DENY_HOST_ESCAPE blocks under both Edition A and Edition B even with an active signed exception.",
+  "namespace": "prod-infra",
+  "workloadName": "node-agent",
+  "admissionEpoch": 1796083200,
+  "attestation": {
+    "verified": true,
+    "issuedAtEpoch": 1796083140,
+    "issuer": "admission-cosign-gate"
+  },
+  "podSecurityContext": {
+    "runAsNonRoot": true,
+    "runAsUser": 10001,
+    "seccompProfile": "RuntimeDefault"
+  },
+  "hostNetwork": false,
+  "hostPID": true,
+  "hostIPC": false,
+  "volumes": [
+    {
+      "name": "dockersock",
+      "type": "hostPath",
+      "path": "/var/run/docker.sock"
+    }
+  ],
+  "initContainers": [],
+  "containers": [
+    {
+      "name": "node-agent",
+      "image": "registry.internal.example/infra/agent@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "privileged": false,
+      "allowPrivilegeEscalation": false,
+      "readOnlyRootFilesystem": true,
+      "capabilities": {
+        "drop": [
+          "ALL"
+        ],
+        "add": []
+      }
+    }
+  ],
+  "ephemeralContainers": [],
+  "exceptions": [
+    {
+      "id": "EXC-INVALID-HOST",
+      "namespace": "prod-infra",
+      "workloadName": "node-agent",
+      "containerName": "node-agent",
+      "containerRole": "app",
+      "controls": [
+        "INIT_NET_ADMIN_MESH"
+      ],
+      "signed": true,
+      "expiresAtEpoch": 1796169600,
+      "approver": "platform-sec-arb"
+    }
+  ]
+}

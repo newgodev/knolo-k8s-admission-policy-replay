@@ -1,0 +1,65 @@
+{
+  "workloadId": "prod-ledger/balance-reader",
+  "title": "Clean PSS Restricted Workload (Zero Exceptions Required)",
+  "description": "Every initContainer and app container is non-root, readOnlyRootFilesystem=true, drop ALL, RuntimeDefault seccomp, digest-pinned from approved registry. Both Edition A and Edition B return ADMIT.",
+  "namespace": "prod-ledger",
+  "workloadName": "balance-reader",
+  "admissionEpoch": 1796083200,
+  "attestation": {
+    "verified": true,
+    "issuedAtEpoch": 1796083080,
+    "issuer": "admission-cosign-gate"
+  },
+  "podSecurityContext": {
+    "runAsNonRoot": true,
+    "runAsUser": 20001,
+    "seccompProfile": "RuntimeDefault"
+  },
+  "hostNetwork": false,
+  "hostPID": false,
+  "hostIPC": false,
+  "volumes": [
+    {
+      "name": "cfg",
+      "type": "configMap"
+    },
+    {
+      "name": "tmp",
+      "type": "emptyDir"
+    }
+  ],
+  "initContainers": [
+    {
+      "name": "config-prefetch",
+      "image": "gcr.io/distroless/static-debian12@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "privileged": false,
+      "allowPrivilegeEscalation": false,
+      "readOnlyRootFilesystem": true,
+      "capabilities": {
+        "drop": [
+          "ALL"
+        ],
+        "add": []
+      }
+    }
+  ],
+  "containers": [
+    {
+      "name": "balance-reader",
+      "image": "registry.internal.example/ledger/reader@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "privileged": false,
+      "allowPrivilegeEscalation": false,
+      "readOnlyRootFilesystem": true,
+      "capabilities": {
+        "drop": [
+          "ALL"
+        ],
+        "add": [
+          "NET_BIND_SERVICE"
+        ]
+      }
+    }
+  ],
+  "ephemeralContainers": [],
+  "exceptions": []
+}
